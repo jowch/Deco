@@ -72,6 +72,10 @@ export async function toPptx(slides, scenes, images, source) {
       const g = shape.match(/<p:cNvPr [^>]*?name="(g\d+)~/)?.[1], clean = shape.replace(/(<p:cNvPr [^>]*?name=")g\d+~/, '$1'); if (g !== run?.g) flush(); if (g) { run ||= { g, xs: [] }; run.xs.push(clean); } else out.push(clean); }
     flush(); zip.file(f.name, out.join(''));
   }
+  // PptxGenJS repeats a paragraph's settings before every run, and lists the notes master too late. The format allows neither.
+  for (const f of zip.file(/^ppt\/slides\/slide\d+\.xml$/)) zip.file(f.name, (await f.async('string')).replace(/<a:p>(.*?)<\/a:p>/gs, (m, x) => { const S = /<a:pPr\b(?:[^>]*\/>|.*?<\/a:pPr>)/gs, one = x.match(S)?.[0]; return one ? '<a:p>' + one + x.replace(S, '') + '</a:p>' : m; }));
+  const pres = 'ppt/presentation.xml'; const px = await zip.file(pres).async('string'); const notes = px.match(/<p:notesMasterIdLst>.*?<\/p:notesMasterIdLst>/s)?.[0];
+  if (notes) zip.file(pres, px.replace(notes, '').replace('</p:sldMasterIdLst>', '</p:sldMasterIdLst>' + notes));
   // One copy of each picture, however many panels are cut from it.
   const seen = {}, swapTo = {};
   for (const f of zip.file(/^ppt\/media\//)) { const d = await f.async('base64'), k = d.length + d.slice(0, 200) + d.slice(d.length >> 1, (d.length >> 1) + 2000) + d.slice(-200), n = f.name.split('/').pop(); if (seen[k]) { swapTo[n] = seen[k]; zip.remove(f.name); } else seen[k] = n; }

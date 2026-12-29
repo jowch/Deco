@@ -19,6 +19,7 @@ class Pictures {
   }
   async web(u) { const old = this.byFile.get(u); if (old) return old.im; const r = await requestUrl(u), im = await this.decode(r.arrayBuffer, (r.headers['content-type'] || '').split('/')[1]?.split(/[;+]/)[0] || 'png'); this.byFile.set(u, { im }); return im; }
   async decode(buf, ext) {
+    if (ext === 'svg') buf = sized(buf);
     const type = 'image/' + ({ jpg: 'jpeg', svg: 'svg+xml' }[ext] || ext), blob = new Blob([buf], { type }), url = URL.createObjectURL(blob), el = new Image(); el.src = url; await el.decode(); URL.revokeObjectURL(url);
     const im = { el, w: el.naturalWidth || 1000, h: el.naturalHeight || 1000 };
     if (/^(png|jpe?g)$/.test(ext)) im.url = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(blob); }); // PowerPoint gets the original file
@@ -44,7 +45,7 @@ class DeckView extends ItemView {
   note() { let hit = null; this.app.workspace.iterateAllLeaves(l => { const v = l.view; if (!hit && v instanceof MarkdownView && v.file === this.file && v.getMode() === 'source') hit = v; }); return hit; }
   async onOpen() {
     const box = this.contentEl; box.empty(); box.addClass('deco-view'); Object.assign(box.style, { padding: 0, overflow: 'auto', outline: 'none' }); box.tabIndex = -1;
-    const at = box.createDiv(), root = this.root = at.attachShadow({ mode: 'open' }); root.innerHTML = '<style>' + DECK_CSS + '</style><div class="wrap">' + DECK_HTML + '</div>';
+    const at = box.createDiv(); at.style.height = '100%'; const root = this.root = at.attachShadow({ mode: 'open' }); root.innerHTML = '<style>' + DECK_CSS + '</style><div class="wrap">' + DECK_HTML + '</div>';
     const plugin = this.plugin, view = this;
     this.deck = mountDeck({
       root, images: this.images, get: () => view.text, set: t => view.write(t), focus: () => box.focus({ preventScroll: true }), moved: () => view.app.workspace.requestSaveLayout(),
@@ -54,18 +55,19 @@ class DeckView extends ItemView {
       reveal: p => { const n = view.note(); if (n) { const q = n.editor.offsetToPos(p); n.editor.scrollIntoView({ from: q, to: q }, true); } },
       addFile: f => view.addFile(f),
       dropped: e => { const d = view.app.dragManager?.draggable, L = d?.type === 'file' ? [d.file] : d?.type === 'files' ? d.files : null; return L ? L.filter(f => f instanceof TFile && IMG.test(f.extension)) : null; }, // from Obsidian's own file list
+      ready: () => view.refresh(), // a picture that was just added may still be loading
       save: async blob => { const f = await view.export(blob); return 'Exported ' + f.path + '.'; },
     });
     // Keys reach the slide first while it has the focus; anything it does not use goes on to Obsidian.
     this.scope = new (this.app.scope.constructor)(this.app.scope); this.scope.register(null, null, e => { if (!box.contains(document.activeElement)) return; view.deck.key(e); if (e.defaultPrevented) return false; });
     this.registerDomEvent(box, 'copy', e => this.deck.copied(e)); this.registerDomEvent(box, 'cut', e => this.deck.copied(e)); this.registerDomEvent(box, 'paste', e => this.deck.pasted(e));
     this.registerEvent(this.app.workspace.on('editor-change', (ed, info) => { if (info.file === this.file) this.pull(ed.getValue()); }));
-    this.registerEvent(this.app.vault.on('modify', async f => { if (f === this.file && !this.note()) this.pull(await this.app.vault.cachedRead(f)); else if (f instanceof TFile && IMG.test(f.extension)) this.refresh(); }));
+    this.registerEvent(this.app.vault.on('modify', async f => { if (f === this.file && !this.note()) this.reread(f); else if (f instanceof TFile && IMG.test(f.extension)) this.refresh(); }));
     for (const ev of ['create', 'delete', 'rename']) this.registerEvent(this.app.vault.on(ev, f => { if (f === this.file) { if (ev === 'delete') this.leaf.detach(); else this.leaf.updateHeader?.(); } else if (f instanceof TFile && IMG.test(f.extension)) this.refresh(); }));
     this.registerEvent(this.app.metadataCache.on('resolved', () => this.refresh()));
   }
   async onClose() { this.deck?.destroy(); }
-  async show(file, slide) { this.file = file; const n = this.note(); this.text = n?.editor.getValue() || await this.app.vault.read(file); /* at start-up the note can be open but still empty */ this.past = []; this.next = []; await this.plugin.pictures.load(this.text, file.path, this.images); this.deck.goto(0); if (slide) this.deck.goto(slide); this.leaf.updateHeader?.(); }
+  async show(file, slide) { await this.saving; this.file = file; const n = this.note(); this.disk = null; this.text = n?.editor.getValue() || await this.app.vault.read(file); /* at start-up the note can be open but still empty */ this.past = []; this.next = []; await this.plugin.pictures.load(this.text, file.path, this.images); this.deck.goto(0); if (slide) this.deck.goto(slide); this.leaf.updateHeader?.(); }
   async refresh() { if (this.file && await this.plugin.pictures.load(this.text, this.file.path, this.images)) this.deck.render(); }
   pull(text) { const old = this.text; if (text === old) return; let a = 0; while (a < text.length && old[a] === text[a]) a++; this.text = text; this.past = []; this.next = []; this.deck.changed(a); this.refresh(); } // show the slide that changed
   // One slide action is one change to the note, and one step for Obsidian's own undo.
@@ -75,10 +77,17 @@ class DeckView extends ItemView {
     n.editor.cm.dispatch({ changes: { from: a, to: old.length - b, insert: text.slice(a, text.length - b) }, annotations: isolateHistory.of('full'), userEvent: 'input.deck' });
   }
   // The note is closed, so write the file itself, but never over a change made elsewhere in the meantime.
-  async save(was) {
-    const t = this.text; let other = null; await this.app.vault.process(this.file, now => { if (lf(now) === lf(was)) return t; other = now; return now; });
-    if (other !== null) { this.past = []; this.next = []; this.pull(other); new Notice('The note changed outside this view, so the last slide edit was not saved.'); } else this.refresh();
+  // One save runs at a time and carries on until the file holds the newest text, so quick edits on a slow disk are not mistaken for someone else's.
+  save(was) { return this.saving ||= this.flush(this.disk ?? was).finally(() => { this.saving = null; }); }
+  async flush(was) {
+    let other = null;
+    try { do { const t = this.text; await this.app.vault.process(this.file, now => { if (lf(now) === lf(was)) return t; other = now; return now; }); if (other === null) was = t; } while (other === null && this.text !== was); }
+    catch (x) { this.disk = was; new Notice('The slide edit could not be saved: ' + (x.message || x) + '. It is still on the slide, and the next edit tries again.'); return; }
+    this.disk = null; if (other === null) return void this.refresh(); if (this.note()) return; // an open note does its own saving
+    this.past = []; this.next = []; this.pull(other); new Notice('The note changed outside this view, so the last slide edit was not saved.');
   }
+  // The file changed. If that was our own save, or an edit is on its way, there is nothing to take over: the save itself notices a stranger's change.
+  async reread(f) { await this.saving; const t = this.text, now = await this.app.vault.cachedRead(f); if (f === this.file && !this.note() && !this.saving && this.text === t) this.pull(now); }
   async addFile(f) {
     let file = f; if (!(f instanceof TFile)) { const name = f.name && f.name !== 'image.png' ? f.name : 'Pasted image ' + window.moment().format('YYYYMMDDHHmmss') + '.png'; file = await this.app.vault.createBinary(await this.app.fileManager.getAvailablePathForAttachment(name, this.file.path), await f.arrayBuffer()); }
     const link = this.app.fileManager.generateMarkdownLink(file, this.file.path), md = link.startsWith('!') ? link : '!' + link, src = Deck.imageTokens(md)?.[0]?.src; if (!src) throw new Error('Obsidian gave a link this view cannot read: ' + md);
@@ -88,6 +97,13 @@ class DeckView extends ItemView {
     const base = this.file.path.replace(/\.md$/, ''); let p = base + '.pptx', i = 1; while (this.app.vault.getAbstractFileByPath(p) || await this.app.vault.adapter.exists(p)) p = `${base} ${i++}.pptx`;
     const f = await this.app.vault.createBinary(normalizePath(p), await blob.arrayBuffer()), note = new Notice('Exported ' + p + '. Click to open it.', 10000); note.messageEl?.addEventListener('click', () => this.app.openWithDefaultApp?.(p)); return f;
   }
+}
+
+// An SVG with only a viewBox has no size of its own, and browsers then draw just a corner of it. Give it one.
+function sized(buf) {
+  const doc = new DOMParser().parseFromString(new TextDecoder().decode(buf), 'image/svg+xml'), s = doc.documentElement, box = (s.getAttribute('viewBox') || '').trim().split(/[\s,]+/).map(Number), given = k => { const v = s.getAttribute(k); return v && !/%|auto/.test(v); };
+  if (s.localName !== 'svg' || doc.querySelector('parsererror') || given('width') && given('height') || !(box[2] > 0 && box[3] > 0)) return buf;
+  const k = 1000 / Math.max(box[2], box[3]); s.setAttribute('width', box[2] * k); s.setAttribute('height', box[3] * k); return new TextEncoder().encode(new XMLSerializer().serializeToString(doc));
 }
 
 // ---------- a figure block, drawn inside the note ----------

@@ -39,13 +39,14 @@ export function mountDeck(H) {
 const measure = deckMeasure, root = H.root, images = H.images, $ = i => root.getElementById(i), stage = $('stage'), src = { get value() { return H.get(); }, set value(v) { H.set(v); }, blur() { H.blur?.(); } };
 
 let slides = [], scenes = [], at = 0, shown = -1, texts = [], sel = -1, pic = null, many = [], cropping = null, inn = null, drawing = false, clip = null;
+const handle = r => { const h = el('i', 'h'); h.style.right = Math.max(-20, r.x + r.w - Deck.W) + 'px'; h.style.bottom = Math.max(-20, r.y + r.h - 720) + 'px'; return h; }; // it hangs off the corner, but never off the slide
 function paint(sc, live) {
   if (!live) return drawSlide(sc, images, false);
-  const d = drawSlide(sc, images, true, (b, n) => { const ci = slides[at].cells.indexOf(n.cell); b.dataset.i = ci; if (n.fig) b.dataset.p = n.ri + ',' + n.ci; b.tabIndex = 0; if (n.item) b.dataset.f = n.item.i; const on = many.includes(ci); if (on && !n.item && !cropping && (many.length > 1 || !n.fig || !pic || pic === b.dataset.p) && !n.caption) { b.classList.add('sel'); if (many.length < 2 && !n.small) b.append(el('i', 'h')); } });
+  const d = drawSlide(sc, images, true, (b, n) => { const ci = slides[at].cells.indexOf(n.cell); b.dataset.i = ci; if (n.fig) b.dataset.p = n.ri + ',' + n.ci; b.tabIndex = 0; if (n.item) b.dataset.f = n.item.i; const on = many.includes(ci); if (on && !n.item && !cropping && (many.length > 1 || !n.fig || !pic || pic === b.dataset.p) && !n.caption) { b.classList.add('sel'); if (many.length < 2 && !n.small) b.append(handle(n)); } });
   for (const c of sel >= 0 && !cropping ? chosen().filter(Deck.isFig) : []) { // a figure block is outlined as one thing, or piece by piece once you are inside it
     const G = sc.nodes.find(n => n.cell === c && n.group)?.group; if (!G) continue;
-    if (!inn) { const b = overlay('n sel', G); b.dataset.i = slides[at].cells.indexOf(c); if (many.length < 2) b.append(el('i', 'h')); d.append(b); }
-    else for (const i of inn.sel) { const n = pieceNode(i); if (!n) continue; const b = overlay('pickd', n); if (n.item.up && inn.sel.length === 1) { const h = el('i', 'h'); h.dataset.f = i; b.append(h); } d.append(b); }
+    if (!inn) { const b = overlay('n sel', G); b.dataset.i = slides[at].cells.indexOf(c); if (many.length < 2) b.append(handle(G)); d.append(b); }
+    else for (const i of inn.sel) { const n = pieceNode(i); if (!n) continue; const b = overlay('pickd', n); if (n.item.up && inn.sel.length === 1) { const h = handle(n); h.dataset.f = i; b.append(h); } d.append(b); }
   }
   return d;
 }
@@ -70,6 +71,7 @@ function render() {
   if (inn && !cropping) { for (const id of ['auto', 'foot', 'bleed']) can(id, false); for (const [id, [ok]] of Object.entries(INNER)) can(id, ok()); }
   $('draw').setAttribute('aria-pressed', drawing); stage.classList.toggle('drawing', drawing);
   if (cropping && (f || cropping.piece != null)) cropUI(c, f); else cropping = null;
+  ([...$('acts').querySelectorAll('button')].some(b => !b.hidden) ? $('status') : $('acts')).append($('hint')); // in the empty place of the buttons, or under the strip while they are there
   $('hint').textContent = drawing ? 'Drag on the slide to draw a white box.' : cropping ? 'Drag the edges, or drag the picture under them. Click outside to finish.' : !c ? 'Click something to select it. Shift-click to select more.' : inn ? innerHint() : M.length === 1 && Deck.isFig(c) ? 'The whole figure. Drag it like a picture, or click a panel to work inside it.' : M.length > 1 ? (sameGroup(M) ? 'A group. It moves as one. Click again to pick one part.' : 'Drag to move these together, or group them.') : c.footer ? 'Small print. It stays at the bottom and content makes room for it.' : c.grid?.float ? 'On top. Nothing makes room for it, so it can overlap.' : c.tag ? 'In the layout. The rest makes room for it here.' : 'Automatic. Drop it on another block to rearrange, by an edge to make room there, or anywhere else to put it on top.';
   const w = scenes.flatMap((s, i) => s.warnings.map(x => `Slide ${i + 1}: ${x}.`)); $('warn').textContent = w.join(' ');
   if ($('undo')) $('undo').disabled = !H.canUndo();
@@ -122,14 +124,16 @@ function cropUI() {
   const z = cropping, s = stage.firstElementChild, pan = el('div', 'pan'), dim = el('canvas'), clear = el('canvas', 'clear'), win = el('div', 'win'), q = Math.min(1, 1600 / Math.max(z.W, z.H));
   for (const cv of [dim, clear]) { cv.width = z.W * q; cv.height = z.H * q; cv.getContext('2d').drawImage(z.im.el, 0, 0, cv.width, cv.height); }
   pan.append(dim, clear, win); s.append(pan);
-  const show = () => { Object.assign(pan.style, { left: z.X + 'px', top: z.Y + 'px', width: z.W + 'px', height: z.H + 'px' }); Object.assign(win.style, { left: z.l + '%', top: z.t + '%', right: z.r + '%', bottom: z.b + '%' }); clear.style.clipPath = `inset(${z.t}% ${z.r}% ${z.b}% ${z.l}%)`; }; show();
+  const show = () => { Object.assign(pan.style, { left: z.X + 'px', top: z.Y + 'px', width: z.W + 'px', height: z.H + 'px' }); Object.assign(win.style, { left: z.l + '%', top: z.t + '%', right: z.r + '%', bottom: z.b + '%' }); clear.style.clipPath = `inset(${z.t}% ${z.r}% ${z.b}% ${z.l}%)`;
+    const x0 = z.X + z.W * z.l / 100, x1 = z.X + z.W * (1 - z.r / 100), y0 = z.Y + z.H * z.t / 100, y1 = z.Y + z.H * (1 - z.b / 100), X = v => clamp(v, 12, Deck.W - 12), Y = v => clamp(v, 12, 708); // a handle whose edge is off the slide waits just inside it
+    for (const k of win.children) { const d = k.dataset.d; k.style.left = (d.includes('l') ? X(x0) : d.includes('r') ? X(x1) : (X(x0) + X(x1)) / 2) - x0 + 'px'; k.style.top = (d.includes('t') ? Y(y0) : d.includes('b') ? Y(y1) : (Y(y0) + Y(y1)) / 2) - y0 + 'px'; } };
   const grip = (node, d) => { node.onpointerdown = e => {
     e.stopPropagation(); e.preventDefault(); node.setPointerCapture(e.pointerId); const o = { ...z }, sc = 1280 / stage.clientWidth, lim = (v, other) => clamp(v, 0, 96 - other);
     node.onpointermove = m => { const px = (m.clientX - e.clientX) * sc, py = (m.clientY - e.clientY) * sc, dx = px / z.W * 100, dy = py / z.H * 100; z.touched = true;
       if (!d) { const a = clamp(dx, -o.r, o.l), b = clamp(dy, -o.b, o.t); z.l = o.l - a; z.r = o.r + a; z.t = o.t - b; z.b = o.b + b; z.X = o.X + a * z.W / 100; z.Y = o.Y + b * z.H / 100; } // the picture slides under a fixed window
       if (d.includes('t')) z.t = lim(o.t + dy, z.b); if (d.includes('b')) z.b = lim(o.b - dy, z.t); if (d.includes('l')) z.l = lim(o.l + dx, z.r); if (d.includes('r')) z.r = lim(o.r - dx, z.l); show(); };
     node.onpointerup = node.onpointercancel = () => { node.onpointermove = null; }; }; };
-  grip(win, ''); for (const d of ['t', 'b', 'l', 'r', 'tl', 'tr', 'bl', 'br']) { const k = el('i', 'k ' + d); win.append(k); grip(k, d); }
+  grip(win, ''); for (const d of ['t', 'b', 'l', 'r', 'tl', 'tr', 'bl', 'br']) { const k = el('i', 'k ' + d); k.dataset.d = d; win.append(k); grip(k, d); } show();
 }
 // ---------- inside a figure block ----------
 // inn.sel holds the pieces picked, by their line in the block. inn.deep: clicks reach the pieces of a panel, not the panel.
@@ -236,6 +240,7 @@ function edge(mx, my, z, text) {
   const h = near((z.h + 24) / Deck.rh, [2, 4, 6]); return { c: 1, r: U ? 1 : 9 - h, w: 12, h, bleed: false };
 }
 stage.addEventListener('pointerdown', e => {
+  say('');
   if (e.target.closest('textarea') || e.button) return;
   let target = e.target; const typing = stage.querySelector('textarea'); if (typing) { typing.finish(); target = root.elementFromPoint(e.clientX, e.clientY); if (!stage.contains(target)) target = stage; } // the slide was redrawn, so look again at what is under the pointer
   if (cropping) { e.preventDefault(); endCrop(); return; }
@@ -243,7 +248,7 @@ stage.addEventListener('pointerdown', e => {
     track(e, v => { const [a, b] = spot(v); z = { x: Math.min(a, x), y: Math.min(b, y), w: Math.abs(a - x), h: Math.abs(b - y) }; m = newMarks(m); m.append(overlay('draft', z)); },
       v => { drawing = false; if (v.type !== 'pointerup') { render(); return; } if (!z || z.w < 8 && z.h < 8) z = { x, y, w: 192, h: 108 }; if (boxOnPanel(x, y, z)) return; doSpan(Deck.insert(src.value, slides[at], '{box ' + Deck.gridToTag(Deck.free(Math.round(z.x / 12.8), Math.round(z.y / 7.2), Math.max(1, Math.round(z.w / 12.8)), Math.max(1, Math.round(z.h / 7.2)))) + '}')); say('Drew a white box. Group it with a picture to keep them together.'); }); return; }
   if (inn && target.dataset.f && target.classList.contains('h')) { e.preventDefault(); figureDown(e, sel, +target.dataset.f, true); return; }
-  const hit = target.closest('.n'); if (!hit) { sel = -1; render(); return; }
+  const hit = target.closest('.n'); if (!hit) { sel = -1; render(); H.focus?.(); return; }
   if (hit.dataset.f && !(e.shiftKey && sel >= 0 && !inn)) { e.preventDefault(); src.blur(); root.activeElement?.closest?.('#stage')?.blur?.(); H.focus?.(); figureDown(e, +hit.dataset.i, +hit.dataset.f, false); return; }
   const size = target.classList.contains('h'), i = +hit.dataset.i, p = hit.dataset.p || null; e.preventDefault(); src.blur(); root.activeElement?.closest?.('#stage')?.blur?.(); H.focus?.();
   if (i < 0) { const r = scenes[at].nodes.find(z => z.refs)?.refs.find(z => !z.missing); sel = -1; render(); if (r) { reveal(r.start); say('References come from the footnotes in the text. They are shown on every slide that cites them.'); } return; }
@@ -320,19 +325,21 @@ function editBlock() { // type on the slide
 }
 // Nothing is written until there are words, so changing your mind leaves the note alone
 $('addtext').onclick = () => { drawing = false; cropping = null; sel = -1; render(); say(''); const i = at; typeHere('New text', '', 28, { x: 64, y: 260, w: 1152, h: 200 }, v => { const S = Deck.parse(src.value); at = Math.min(i, S.length - 1); doSpan(Deck.addText(src.value, S[at], v), 'Added text. Drag it to place it.'); }).placeholder = 'Type here. Start a line with "- " for a list.'; };
-stage.addEventListener('keydown', e => { const n = e.target.closest('.n'); if (n && e.key === 'Enter' && !cropping && n.dataset.i >= 0) { e.stopPropagation(); const c = slides[at].cells[+n.dataset.i]; many = mates(c).map(q => slides[at].cells.indexOf(q)); sel = +n.dataset.i; pic = many.length > 1 ? null : n.dataset.p || null; render(); } });
+stage.addEventListener('keydown', e => { const n = e.target.closest('.n'); if (n && e.key === 'Enter' && !cropping && n.dataset.i >= 0) { e.stopPropagation(); const c = slides[at].cells[+n.dataset.i]; many = mates(c).map(q => slides[at].cells.indexOf(q)); sel = +n.dataset.i; pic = many.length > 1 ? null : n.dataset.p || null; render(); H.focus?.(); } });
 // ---------- whole slides, from the strip ----------
-const turn = i => { at = clamp(i, 0, slides.length - 1); sel = -1; cropping = null; render(); reveal(slides[at].start); $('thumbs').children[at].focus({ preventScroll: true }); };
+const turn = i => { say(''); at = clamp(i, 0, slides.length - 1); sel = -1; cropping = null; render(); reveal(slides[at].start); $('thumbs').children[at].focus({ preventScroll: true }); };
 function slideEdit(r, t) { if (!r) { say('This slide leaves a code block or a comment open, so moving it would swallow its neighbours. Close it in the text first.'); return false; } cropping = null; drawing = false; sel = -1; at = r.at; commit(r.src); reveal(slides[at].start); say(t); return true; }
 const moveTo = i => { if (i !== at && slides[i]) slideEdit(Deck.moveSlide(src.value, at, i), `Moved to slide ${i + 1}.`); };
 $('newslide').onclick = () => { if (!slideEdit(Deck.addSlide(src.value, at), 'Added a slide.')) return; many = []; sel = 0; render(); const t = editBlock(); t?.setSelectionRange(3, t.value.length); };
 $('dupslide').onclick = () => slideEdit(Deck.copySlide(src.value, at), 'Duplicated the slide.');
 $('delslide').onclick = () => slideEdit(Deck.removeSlide(src.value, at), `Deleted slide ${at + 1}. Undo brings it back.`);
 $('thumbs').addEventListener('pointerdown', e => {
-  const b = e.target.closest('button'), strip = $('thumbs'); if (!b || e.button) return; const from = [...strip.children].indexOf(b), x0 = e.clientX; let to = null, line = null, timer = 0, x = x0;
+  let b = e.target.closest('button'), from; const strip = $('thumbs'); if (!b || e.button) return; from = [...strip.children].indexOf(b); const x0 = e.clientX, typing = stage.querySelector('textarea');
+  if (typing) { const n = slides.length, was = at; typing.finish(); if (from > was) from += slides.length - n; b = strip.children[from]; } // saving the words redraws the strip, so do it before the press, not in the middle of it
+   let to = null, line = null, timer = 0, x = x0;
   const place = () => { const k = [...strip.children].filter(q => q !== line); let i = k.findIndex(q => { const r = q.getBoundingClientRect(); return x < r.left + r.width / 2; }); if (i < 0) i = k.length; to = i > from ? i - 1 : i; const q = k[Math.min(i, k.length - 1)]; line.style.left = (i < k.length ? q.offsetLeft - 8 : q.offsetLeft + q.offsetWidth + 4) + 'px'; };
   const move = v => { x = v.clientX; if (!line) { if (Math.abs(x - x0) < 6) return; strip.setPointerCapture(e.pointerId); line = el('i', 'drop'); strip.append(line); b.classList.add('lifted'); timer = setInterval(() => { const r = strip.getBoundingClientRect(), d = x < r.left + 40 ? -14 : x > r.right - 40 ? 14 : 0; if (d) { strip.scrollLeft += d; place(); } }, 30); } place(); };
-  const end = v => { for (const [n, f] of [['pointermove', move], ['pointerup', end], ['pointercancel', end]]) strip.removeEventListener(n, f); clearInterval(timer); if (!line) return; line.remove(); b.classList.remove('lifted'); if (v.type !== 'pointerup') return; if (at !== from) { at = from; sel = -1; render(); } moveTo(to); strip.children[at].focus({ preventScroll: true }); };
+  const end = v => { for (const [n, f] of [['pointermove', move], ['pointerup', end], ['pointercancel', end]]) strip.removeEventListener(n, f); clearInterval(timer); if (!line) { if (typing && v.type === 'pointerup') turn(from); return; } line.remove(); b.classList.remove('lifted'); if (v.type !== 'pointerup') return; if (at !== from) { at = from; sel = -1; render(); } moveTo(to); strip.children[at].focus({ preventScroll: true }); };
   strip.addEventListener('pointermove', move); strip.addEventListener('pointerup', end); strip.addEventListener('pointercancel', end);
 });
 function stripKey(K, mod, go) {
@@ -341,6 +348,7 @@ function stripKey(K, mod, go) {
   if (K === 'backspace' || K === 'delete') { go(() => $('delslide').click()); return true; } if (mod && K === 'd') { go(() => $('dupslide').click()); return true; }
   return false;
 }
+const press = id => { if (!$(id).hidden) $(id).click(); }; // a key does what its button does, and nothing when the button is not there
 function key(e) {
   if (e.composedPath()[0].closest?.('textarea,input')) return; const mod = e.metaKey || e.ctrlKey, K = e.key.toLowerCase(), go = f => { e.preventDefault(); f(); };
   if (cropping) { if (K === 'escape') go(() => endCrop(true)); else if (K === 'enter') go(() => endCrop()); return; }
@@ -348,11 +356,11 @@ function key(e) {
   if ($('thumbs').contains(root.activeElement) && stripKey(K, mod, go)) return;
   if (mod && K === 'm') return go(() => $('newslide').click());
   if (K === 'escape') return go(() => { drawing = false; if (inn) inn = null; else sel = -1; render(); });
+  if (mod && K === 'g') return go(() => press(e.shiftKey ? 'ungroup' : 'group')); // also with nothing selected, or Obsidian opens its graph
   const M = chosen(); if (!M.length) return;
-  if (mod && K === 'g') return go(() => $(e.shiftKey ? 'ungroup' : 'group').click());
-  if (mod && K === 'd') return go(() => $('dup').click());
-  if (mod && K === 'arrowup') return go(() => $('front').click()); if (mod && K === 'arrowdown') return go(() => $('behind').click());
-  if (K === 'backspace' || K === 'delete') return go(() => $('del').click());
+  if (mod && K === 'd') return go(() => press('dup'));
+  if (mod && K === 'arrowup') return go(() => press('front')); if (mod && K === 'arrowdown') return go(() => press('behind'));
+  if (K === 'backspace' || K === 'delete') return go(() => press('del'));
   const d = { arrowleft: [-1, 0], arrowright: [1, 0], arrowup: [0, -1], arrowdown: [0, 1] }[K];
   if (d && !mod && inn) { const n = pieceNode(inn.sel[0]); if (inn.sel.length === 1 && n.item.up) go(() => { const p = spotOf(n.item); writeFig(Figure.place(figure(), n.item, [p[0] + d[0], p[1] + d[1], ...p.slice(2)]), 'Moved.', [n.item.i]); }); return; }
   if (d && !mod && M.every(m => m.grid?.float)) go(() => { const keep = [...many], q = pic; commit(Deck.setPlaces(src.value, M.map(cell => { const r = rectOf(cell); return { cell, g: Deck.free(one1(r.x + d[0]), one1(r.y + d[1]), r.w, r.h) }; })).src); many = keep; sel = keep[0]; pic = q; render(); });
@@ -364,10 +372,12 @@ if ($('open')) $('open').onchange = async e => { const f = e.target.files[0]; if
 async function addFiles(files) {
   for (const f of files) { if (f.type && !/^image\//.test(f.type)) continue; try { const tok = await H.addFile(f); doSpan(Deck.addPictures(src.value, slides[at], Deck.imageTokens(tok)), 'Added ' + f.name + '.'); } catch (x) { say('Could not add ' + f.name + '. ' + (x.message || '')); } }
 }
-$('add').onchange = e => { addFiles([...e.target.files]); e.target.value = ''; };
+$('add').onchange = e => { addFiles([...e.target.files]); e.target.value = ''; H.focus?.(); };
 stage.addEventListener('dragover', e => e.preventDefault()); stage.addEventListener('drop', e => { e.preventDefault(); addFiles(H.dropped?.(e) || [...e.dataTransfer.files]); });
 const exportDeck = () => toPptx(slides, scenes, images, src.value);
-$('save').onclick = async () => { const b = $('save'); b.disabled = true; try { say(await H.save(await exportDeck())); } catch (x) { say('Export did not finish: ' + (x.message || x)); } b.disabled = false; };
+$('save').onclick = async () => { const b = $('save'); b.disabled = true; try { await H.ready?.(); say(await H.save(await exportDeck())); } catch (x) { say('Export did not finish: ' + (x.message || x)); } b.disabled = false; };
+// A pressed button is often hidden by what it did. The keyboard goes back to the slide, unless it already moved on to a thumbnail or a text box.
+root.addEventListener('click', e => { const b = e.target.closest?.('button'), a = root.activeElement; if (b && !$('thumbs').contains(b) && !$('thumbs').contains(a) && a?.tagName !== 'TEXTAREA' && (e.detail || b.hidden || b.disabled)) H.focus?.(); });
 const sizes = new ResizeObserver(scale); sizes.observe(stage);
 // The text changed outside the slide. `pos` is where the cursor is, if it is known.
 const follow = p => { const s = Deck.parse(src.value), i = s.findIndex(q => p <= q.end); return i < 0 ? s.length - 1 : i; };

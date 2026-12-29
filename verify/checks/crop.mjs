@@ -1,0 +1,21 @@
+// Cropping where the picture stands.
+import { check, ok, same, near, still, undoable } from '../lib/check.mjs';
+const W = { 'laid out picture': '# T\n\n![Paper](paper.png)\n\nwords\n', 'picture in a row': '# T\n\n![Paper](paper.png) ![Ridge](ridge.png)\n', 'placed picture': '# T\n\n{12,24 40x60}\n![Paper](paper.png)\n', 'panel': '# T\n\n```figure\na b\n\n[a] paper.png\n[b] ridge.png\n```\n', 'layered picture': '# T\n\n```figure\n[a] group 4:3\n    ridge.png at 0,0 wide 100\n    paper.png at 20,20 wide 50\n```\n' };
+const q = { kind: 'picture', text: 'aper' }, open = async (d, note) => { await d.open(note); const t = await d.find(q); await d.doubleClick(t); await d.edge('r'); return t; };
+const cropping = async d => { try { await d.edge('r'); return true; } catch { return false; } };
+for (const [name, note] of Object.entries(W)) {
+  const id = a => 'crop/' + name.replace(/ /g, '-') + '/' + a;
+  check(id('trim'), 'crop', `Double-click a ${name}, drag an edge in, click outside: that part is trimmed`, async d => {
+    const t = await open(d, note), e = await d.edge('r'); await d.drag(e, [-t.w / 4, 0]); await d.click([97, 97]); ok(!await cropping(d), 'Clicking outside should finish the crop'); const now = await d.find(q);
+    near(now.w / now.h / (t.w / t.h), .75, .03, 'A quarter off the right should leave three quarters of the width'); const m = (await d.text()).match(/crop (?:right )?([\d.]+)/); ok(m, 'The note should hold a crop'); if (/crop right/.test(await d.text())) near(+m[1], 25, 1.5, 'The trim in the note'); await undoable(d, note);
+  });
+  check(id('escape'), 'crop', `Escape leaves the crop of a ${name} as it was`, async d => { await open(d, note); await d.drag(await d.edge('b'), [0, -10]); await d.press('Escape'); ok(!await cropping(d), 'Escape should leave crop mode'); same(await d.text(), note, 'Nothing should be written'); });
+  check(id('twice'), 'crop', `Cropping a ${name} again starts from the whole picture, and reset brings it back`, async d => {
+    const t = await open(d, note); await d.drag(await d.edge('l'), [t.w / 5, 0]); await d.press('Enter'); const once = await d.text(); ok(once !== note, 'The first crop wrote nothing'); await d.deselect(); await d.doubleClick(await d.find(q)); if (!await cropping(d)) await d.button('Crop'); await d.button('Reset crop'); ok(!/crop/.test(await d.text()), 'The crop should be gone from the note'); const back = await d.find(q); near(back.w / back.h, t.w / t.h, .06, 'Its shape should be back');
+  });
+}
+check('crop/pan', 'crop', 'Dragging inside the crop slides the picture under a frame that stays put', async d => { await d.open('# T\n\n{12,24 30x60}\n{crop 20,20 50x50}\n![Paper](paper.png)\n'); const t = await d.find(q); await d.doubleClick(t); await d.drag(d.mid(t), [4, 0]); await d.press('Enter'); const now = await d.find(q); near(now.x, t.x, .8, 'The frame should not move'); near(now.w, t.w, .8, 'The frame should not change size'); const m = (await d.text()).match(/crop ([\d.]+),([\d.]+) ([\d.]+)x([\d.]+)/); ok(m && +m[1] < 20, 'It should show more of the left'); near(+m[3], 50, 1, 'As wide a part as before'); });
+check('crop/pixels', 'crop', 'What was on the kept part is still what is shown, at the same spot', async d => {
+  await d.open('# T\n\n{10,20 60x70}\n![Quarters](quarters.png)\n'); const t = await d.find({ kind: 'picture' }), at = [[.75, .25], [.75, .75]].map(([u, v]) => [t.x + t.w * u, t.y + t.h * v]), was = await d.colours(at); await d.doubleClick(t); await d.drag(await d.edge('l'), [t.w / 2, 0]); await d.press('Enter'); await d.deselect(); const now = await d.colours(at); same(JSON.stringify(now), JSON.stringify(was), 'The right half should not have moved'); near((await d.find({ kind: 'picture' })).x, t.x + t.w / 2, 1, 'The left edge should be where the hand let go');
+});
+check('crop/neighbour', 'crop', 'Cropping one of two uses of the same picture leaves the other alone', async d => { const N = '# T\n\n![Paper](paper.png) ![Paper](paper.png)\n'; await d.open(N); const t = await d.find({ kind: 'picture', nth: 1 }); await d.doubleClick(t); await d.drag(await d.edge('b'), [0, -t.h / 3]); await d.press('Enter'); same((await d.text()).split('\n').filter(l => l.startsWith('{'))[0]?.startsWith('{|'), true, 'Only the second should be cropped'); });

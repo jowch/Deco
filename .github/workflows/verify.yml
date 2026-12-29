@@ -1,0 +1,36 @@
+name: Verify
+on:
+  pull_request:
+  push:
+    branches: [main, first-plugin]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # --self builds older versions
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/deco-verify
+          key: deco-verify-${{ hashFiles('verify/lib/app.mjs', 'verify/ooxml/*') }}
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends xvfb libreoffice-impress poppler-utils fonts-liberation fonts-dejavu-core fonts-freefont-ttf fonts-inter fonts-wqy-zenhei fonts-noto-color-emoji
+      - run: npm ci
+      - run: npm test
+      - run: npm run verify
+      - run: npm run verify -- --self
+        if: success() || failure()
+      - run: cat verify/out/report.md >> "$GITHUB_STEP_SUMMARY"
+        if: always()
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: report
+          path: verify/out

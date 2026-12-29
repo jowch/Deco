@@ -1,0 +1,12 @@
+{
+  "things/picture/cancel": "Later: Escape during a drag.",
+  "things/white-box/cancel": "Later: Escape during a drag.",
+  "things/white-box-in-a-figure/cancel": "Later: Escape during a drag.",
+  "multi/marquee": "Later: selecting by area.",
+  "multi/all": "Later: selecting by area.",
+  "words/caption": "Later: captions and labels are edited in the note.",
+  "words/label": "Later: captions and labels are edited in the note.",
+  "layout/raw/equation": "Later: not drawn yet.",
+  "layout/raw/callout": "Later: not drawn yet.",
+  "layout/raw/highlight-and-strike": "Later: not drawn yet."
+}
