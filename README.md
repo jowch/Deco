@@ -2,7 +2,7 @@
 
 An Obsidian plugin that shows a Markdown note as slides. You write the text in the note, arrange the figures on the slide, and every drag is saved back as short, readable markup. Exports editable PowerPoint files.
 
-Early version (0.1.2), desktop only. The markup may still change, and the plugin rewrites notes, so try it in a test vault first.
+Early version (0.2.0), desktop only. The markup may still change, and the plugin rewrites notes, so try it in a test vault first.
 
 ## Install by hand
 
@@ -12,6 +12,20 @@ Early version (0.1.2), desktop only. The markup may still change, and the plugin
 4. Open a note and run the command **Deco: Open slides for this note**.
 
 `example/` is a sample deck you can copy into a vault.
+
+## Slides
+
+Under the slide is a strip of all slides, with **New slide**, **Duplicate slide** and **Delete slide**. Drag a slide in the strip to move it. After clicking one:
+
+| Key | It does |
+| --- | --- |
+| Arrows | Go to the previous or next slide |
+| Ctrl or Cmd + arrow | Move this slide |
+| Ctrl or Cmd + D | Duplicate it |
+| Delete | Delete it |
+| Ctrl + M | New slide after this one |
+
+Notes, tags and pictures travel with their slide, and the text of the other slides is never changed. References at the end of the note stay there. If you delete a slide, a reference written on it is kept only if another slide cites it.
 
 ## Markup
 

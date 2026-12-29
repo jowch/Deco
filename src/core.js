@@ -84,7 +84,7 @@ export const Deck = (() => {
     open(lines[i] ? lines[i].s : p);
     for (; i < lines.length; i++) {
       const L = lines[i], t = L.t.trim();
-      if (note) { const end = t.endsWith('%%'); cur.notes.push(end ? t.slice(0, -2).trim() : t); note = !end; continue; }
+      if (note) { const end = t.endsWith('%%'); cur.notes.push(end ? t.slice(0, -2).trim() : t); note = !end; cur.end = L.e; continue; }
       if (!fence && t === '---') { cur.end = L.s; open(L.e + 1); continue; }
       // A # or ## heading starts a slide, along with any tag on the line above it
       const TITLE = /^#{1,2}\s/, full = cur.cells.some(c => c.lines.length || c.figs || c.tag?.fill);
@@ -495,6 +495,46 @@ export const Deck = (() => {
     if (fi && cells[0].figs?.flat().length > 1) { const c = cells[0], figs = c.figs.map((r, i) => i === fi.ri ? keep(r, r.filter((_, j) => j !== fi.ci)) : r).filter(r => r.length); return span(splice(src, c.start, c.end, text({ ...c, figs }, src)), c.start, ''); }
     return { src: patch(src, spans(cells).map(q => ({ ...cut(src, q), put: '' }))), put: '' };
   }
+  // ---------- whole slides ----------
+  // The note as [head, slide, separator, slide, ..., tail]. A slide's text is everything written on it: tags, notes, pictures.
+  // References at the end of the note are the tail: they belong to the deck, not to the slide they happen to follow.
+  const DEF = /^\s*\[\^([^\]\s]+)\]:/;
+  function defLines(text) { // [{ id, from, to }], the footnotes defined in a piece of text, by line
+    const out = []; let fence = false, d = null; text.split('\n').forEach((l, i) => { if (/^\s*```/.test(l)) fence = !fence; const m = !fence && l.match(DEF); if (m) out.push(d = { id: m[1], from: i, to: i }); else if (d && /^\s+\S/.test(l)) d.to = i; else d = null; }); return out;
+  }
+  function slideText(src) {
+    const S = parse(src), at = S.map((q, i) => {
+      let t = src.slice(q.start, q.end), from = q.start; const lead = t.match(/^(?:[ \t\r]*\n)*/)[0]; if (!t.trim()) return [q.start, q.start]; from += lead.length; t = t.slice(lead.length);
+      if (i === S.length - 1) { const L = t.split('\n'), D = defLines(t); let k = L.length; while (k > 0) { const d = D.find(z => z.to === k - 1); if (d) k = d.from; else if (!L[k - 1].trim()) k--; else break; } t = L.slice(0, k).join('\n'); }
+      return [from, from + t.trimEnd().length];
+    });
+    return { head: src.slice(0, at[0][0]), body: at.map(([a, b]) => src.slice(a, b)), gap: at.map(([a], i) => i ? src.slice(at[i - 1][1], a) : ''), tail: src.slice(at[at.length - 1][1]) };
+  }
+  // Put the slides back together. A separator is only rewritten where two slides would otherwise run into each other.
+  // Returns null if the result would not read back as exactly these slides, for example because one of them leaves a code block open.
+  function assemble(P, src) {
+    const nl = src.includes('\r\n') ? '\r\n' : '\n'; let out = P.head;
+    P.body.forEach((b, i) => { if (i) { const a = P.body[i - 1], two = g => { const r = parse('\n' + a + g + b); return r.length === 2 && slideText('\n' + a + g + b).body[1] === b; }; out += P.gap[i] && two(P.gap[i]) ? P.gap[i] : two(nl + nl) ? nl + nl : nl + nl + '---' + nl + nl; } out += b; }); out += P.tail;
+    const back = slideText(out).body; return back.length === P.body.length && back.every((b, i) => b === P.body[i]) ? out : null;
+  }
+  const settle = (P, src, at) => { const out = assemble(P, src); return out == null ? null : { src: out, at }; };
+  function addSlide(src, after, text = '## New slide') {
+    const P = slideText(src), i = P.body.length === 1 && !P.body[0] ? 0 : after + 1; // an empty note has one empty slide, which the first new one fills
+    if (i > after) { P.body.splice(i, 0, text); P.gap.splice(i, 0, ''); } else { P.body[0] = text; if (P.tail.trim() && !/^\r?\n/.test(P.tail)) P.tail = '\n\n' + P.tail; } return settle(P, src, i);
+  }
+  function moveSlide(src, from, to) {
+    const P = slideText(src); if (from === to || !(to in P.body)) return null; const first = P.gap[from ? from : 1], [b] = P.body.splice(from, 1), [g] = P.gap.splice(from, 1);
+    P.body.splice(to, 0, b); P.gap.splice(to, 0, from ? g : first); if (!to) P.gap[1] = first; P.gap[0] = ''; return settle(P, src, to);
+  }
+  function removeSlide(src, i) {
+    const P = slideText(src), nl = src.includes('\r\n') ? '\r\n' : '\n', lost = P.gap[i] + P.body[i], L = lost.split('\n'); P.body.splice(i, 1); P.gap.splice(i, 1); P.gap[0] = ''; if (!P.body.length) { P.body = ['']; P.gap = ['']; }
+    const rest = P.body.join('\n') + P.gap.join('\n'), keep = defLines(lost).filter(d => rest.includes(`[^${d.id}]`)).map(d => L.slice(d.from, d.to + 1).join('\n').trimEnd()); // a reference other slides still cite stays in the note
+    if (keep.length) P.tail = P.tail.trimEnd() + (P.tail.trim() ? nl : nl + nl) + keep.join(nl) + nl; return settle(P, src, Math.min(i, P.body.length - 1));
+  }
+  function copySlide(src, i) {
+    const b = slideText(src).body[i], D = defLines(b); if (!b) return addSlide(src, i, ''); // a reference is defined once, so the copy cites the original's
+    return addSlide(src, i, b.split('\n').filter((l, k) => !D.some(d => k >= d.from && k <= d.to)).join('\n').trimEnd());
+  }
   function insert(src, slide, put) { // on top: after the last block of the slide
     const last = slide.cells[slide.cells.length - 1], a = last ? last.end : slide.start, pre = last ? '\n\n' : '';
     return span(splice(src, a, a, pre + put + (/^\n?[^\n]/.test(src.slice(a)) ? '\n\n' : '')), a + pre.length, put);
@@ -533,5 +573,5 @@ export const Deck = (() => {
     for (let i = 1; i < out.length; i++) if (/^\s*!\[/.test(out[i - 1]) && /[^|]\s\|\s*$/.test(out[i])) out[i] = out[i].replace(/\s*\|\s*$/, '');
     return out.join('\n').split(/\n---\n/).map(s => { const q = s.split(/\n{2,}/), i = q.findIndex(x => /^#{1,2} /.test(x.trim())), j = q.findIndex(x => /^(\{|!\[)/.test(x.trim()) && x.trim() !== '{dark}'); if (i > 0 && j >= 0 && j < i) { const [t] = q.splice(i, 1); q.splice(j, 0, t); } return q.join('\n\n'); }).join('\n---\n');
   }
-  return { isFig, setFigure, toFigure, nums, free, setPlaces, group, ungroup, explode, remove, insert, addPictures, imageTokens, twin, dump, swap, norm, upgrade, W, H, COLS, ROWS, FONT, MONO, cw, rh, MX, MY, parse, solve, place, join, reorder, setCrop, cropToTag, gridToTag, tagToGrid, parseTag, gridRect };
+  return { slideText, addSlide, moveSlide, removeSlide, copySlide, isFig, setFigure, toFigure, nums, free, setPlaces, group, ungroup, explode, remove, insert, addPictures, imageTokens, twin, dump, swap, norm, upgrade, W, H, COLS, ROWS, FONT, MONO, cw, rh, MX, MY, parse, solve, place, join, reorder, setCrop, cropToTag, gridToTag, tagToGrid, parseTag, gridRect };
 })();

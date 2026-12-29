@@ -28,6 +28,7 @@ button.go{background:var(--acc);border-color:var(--acc);color:light-dark(#fff,#1
 #thumbs{display:flex;gap:12px;overflow-x:auto;padding:4px 4px 12px}
 #thumbs button{position:relative;text-align:left;display:block;flex:none;width:168px;height:94.5px;min-height:0;padding:0;overflow:hidden;border-radius:3px}
 #thumbs button[aria-current=true]{outline:3px solid var(--acc);outline-offset:1px}
+#thumbs{position:relative}#thumbs button{touch-action:pan-x}#thumbs .lifted{opacity:.4}.drop{position:absolute;top:4px;width:4px;height:94.5px;border-radius:2px;background:var(--acc)}
 #thumbs .slide{transform:scale(.13125);pointer-events:none}
 #diff{font:14px/1.5 ui-monospace,Menlo,monospace;margin:0;color:var(--soft);min-height:1.5em;overflow-wrap:anywhere}#diff b{color:var(--acc)}
 .file input{position:absolute;opacity:0;width:1px;height:1px}

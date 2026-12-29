@@ -36,7 +36,7 @@ class Pictures {
 
 // ---------- the slide view ----------
 class DeckView extends ItemView {
-  constructor(leaf, plugin) { super(leaf); this.plugin = plugin; this.file = null; this.text = ''; this.images = {}; this.past = []; this.navigation = false; }
+  constructor(leaf, plugin) { super(leaf); this.plugin = plugin; this.file = null; this.text = ''; this.images = {}; this.past = []; this.next = []; this.navigation = false; }
   getViewType() { return VIEW; } getIcon() { return 'presentation'; } getDisplayText() { return this.file ? 'Slides: ' + this.file.basename : 'Slides'; }
   getState() { return { ...super.getState(), file: this.file?.path, slide: this.deck?.at }; }
   async setState(state, result) { await super.setState(state, result); const f = state?.file && this.app.vault.getAbstractFileByPath(state.file); if (f instanceof TFile) await this.show(f, state.slide); }
@@ -49,8 +49,8 @@ class DeckView extends ItemView {
     this.deck = mountDeck({
       root, images: this.images, get: () => view.text, set: t => view.write(t), focus: () => box.focus({ preventScroll: true }), moved: () => view.app.workspace.requestSaveLayout(),
       canUndo: () => !!view.note() || view.past.length > 0,
-      undo: () => { const n = view.note(); if (n) { n.editor.undo(); view.text = n.editor.getValue(); } else { const was = view.text; view.text = view.past.pop(); view.save(was); } },
-      redo: () => { const n = view.note(); if (n) { n.editor.redo(); view.text = n.editor.getValue(); } },
+      undo: () => { const n = view.note(); if (n) { n.editor.undo(); view.text = n.editor.getValue(); } else { const was = view.text; view.next.push(was); view.text = view.past.pop(); view.save(was); } },
+      redo: () => { const n = view.note(); if (n) { n.editor.redo(); view.text = n.editor.getValue(); } else if (view.next.length) { const was = view.text; view.past.push(was); view.text = view.next.pop(); view.save(was); } },
       reveal: p => { const n = view.note(); if (n) { const q = n.editor.offsetToPos(p); n.editor.scrollIntoView({ from: q, to: q }, true); } },
       addFile: f => view.addFile(f),
       dropped: e => { const d = view.app.dragManager?.draggable, L = d?.type === 'file' ? [d.file] : d?.type === 'files' ? d.files : null; return L ? L.filter(f => f instanceof TFile && IMG.test(f.extension)) : null; }, // from Obsidian's own file list
@@ -65,19 +65,19 @@ class DeckView extends ItemView {
     this.registerEvent(this.app.metadataCache.on('resolved', () => this.refresh()));
   }
   async onClose() { this.deck?.destroy(); }
-  async show(file, slide) { this.file = file; const n = this.note(); this.text = n?.editor.getValue() || await this.app.vault.read(file); /* at start-up the note can be open but still empty */ this.past = []; await this.plugin.pictures.load(this.text, file.path, this.images); this.deck.goto(0); if (slide) this.deck.goto(slide); this.leaf.updateHeader?.(); }
+  async show(file, slide) { this.file = file; const n = this.note(); this.text = n?.editor.getValue() || await this.app.vault.read(file); /* at start-up the note can be open but still empty */ this.past = []; this.next = []; await this.plugin.pictures.load(this.text, file.path, this.images); this.deck.goto(0); if (slide) this.deck.goto(slide); this.leaf.updateHeader?.(); }
   async refresh() { if (this.file && await this.plugin.pictures.load(this.text, this.file.path, this.images)) this.deck.render(); }
-  pull(text) { const old = this.text; if (text === old) return; let a = 0; while (a < text.length && old[a] === text[a]) a++; this.text = text; this.deck.changed(a); this.refresh(); } // show the slide that changed
+  pull(text) { const old = this.text; if (text === old) return; let a = 0; while (a < text.length && old[a] === text[a]) a++; this.text = text; this.past = []; this.next = []; this.deck.changed(a); this.refresh(); } // show the slide that changed
   // One slide action is one change to the note, and one step for Obsidian's own undo.
   write(text) {
     const n = this.note(), old = n ? n.editor.getValue() : this.text; let a = 0, b = 0; const m = Math.min(old.length, text.length); while (a < m && old[a] === text[a]) a++; while (b < m - a && old[old.length - 1 - b] === text[text.length - 1 - b]) b++;
-    this.text = text; if (!n) { this.past.push(old); this.save(old); return; }
+    this.text = text; if (!n) { this.past.push(old); this.next = []; this.save(old); return; }
     n.editor.cm.dispatch({ changes: { from: a, to: old.length - b, insert: text.slice(a, text.length - b) }, annotations: isolateHistory.of('full'), userEvent: 'input.deck' });
   }
   // The note is closed, so write the file itself, but never over a change made elsewhere in the meantime.
   async save(was) {
     const t = this.text; let other = null; await this.app.vault.process(this.file, now => { if (lf(now) === lf(was)) return t; other = now; return now; });
-    if (other !== null) { this.past = []; this.pull(other); new Notice('The note changed outside this view, so the last slide edit was not saved.'); } else this.refresh();
+    if (other !== null) { this.past = []; this.next = []; this.pull(other); new Notice('The note changed outside this view, so the last slide edit was not saved.'); } else this.refresh();
   }
   async addFile(f) {
     let file = f; if (!(f instanceof TFile)) { const name = f.name && f.name !== 'image.png' ? f.name : 'Pasted image ' + window.moment().format('YYYYMMDDHHmmss') + '.png'; file = await this.app.vault.createBinary(await this.app.fileManager.getAvailablePathForAttachment(name, this.file.path), await f.arrayBuffer()); }
