@@ -18,6 +18,7 @@ export class DeckDriver {
     this.name = name || `check-${++this.n}.md`; this.start = text;
     await this.j(async ([name, text, mode]) => {
       const { workspace: w, vault } = app; w.getLeavesOfType('deco').forEach(l => l.detach()); for (const t of ['markdown', 'graph']) w.getLeavesOfType(t).forEach(l => l.detach()); /* a used editor also leaves behind the browser's own undo history */
+      document.querySelectorAll('.notice').forEach(n => n.remove()); // "Exported" stays for ten seconds, over the corner of the slide
       const old = vault.getAbstractFileByPath(name); if (old) await vault.delete(old);
       const f = await vault.create(name, text), leaf = w.getLeaf(); await leaf.openFile(f, { state: { mode } }); w.setActiveLeaf(leaf, { focus: true });
       app.commands.executeCommandById('deco:open');
