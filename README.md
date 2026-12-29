@@ -2,7 +2,7 @@
 
 An Obsidian plugin that shows a Markdown note as slides. You write the text in the note, arrange the figures on the slide, and every drag is saved back as short, readable markup. Exports editable PowerPoint files.
 
-Early version (0.3.1), desktop only. The markup may still change, and the plugin rewrites notes, so try it in a test vault first.
+Early version (0.1.0, a pre-release), desktop only. The markup may still change, and the plugin rewrites notes, so try it in a test vault first.
 
 ## Install by hand
 
@@ -12,6 +12,10 @@ Early version (0.3.1), desktop only. The markup may still change, and the plugin
 4. Open a note and run the command **Deco: Open slides for this note**.
 
 `example/` is a sample deck you can copy into a vault.
+
+## Versions
+
+Every build is a pre-release of 0.1.0. The version stays there until the maintainer decides otherwise, and only the build number goes up. Run `npm run package` for each build that is handed to someone: it raises `build` in `package.json` by one and writes `dist/deco-0.1.0-build.N.zip`. Commit the new number with it. Obsidian shows it under Settings, Community plugins. Builds 1 to 6 were called 0.1.0, 0.1.1, 0.1.2, 0.2.0, 0.3.0 and 0.3.1.
 
 ## Slides
 

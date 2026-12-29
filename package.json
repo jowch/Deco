@@ -1,12 +1,14 @@
 {
   "name": "deco",
-  "version": "0.3.1",
+  "version": "0.1.0",
+  "build": 7,
   "private": true,
   "type": "module",
   "license": "MIT",
   "description": "Edit a note as slides: arrange, crop and layer figures on the slide, and export to PowerPoint.",
   "scripts": {
     "build": "node build.mjs",
+    "package": "node build.mjs --package",
     "test": "node --test test/*.test.js",
     "verify": "node verify/run.mjs"
   },
