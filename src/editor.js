@@ -309,7 +309,7 @@ function editBlock() { // type on the slide
   let done = false; const end = ok => { if (done) return; done = true; if (ok && t.value !== body && t.value.trim()) commit(empty ? src.value.slice(0, c.end) + '\n' + t.value.trimEnd() + src.value.slice(c.end) : src.value.slice(0, c.body) + t.value.trimEnd() + src.value.slice(c.end), null, c.start); else render(); };
   t.onblur = () => end(true); t.onkeydown = e => { e.stopPropagation(); if (e.key === 'Escape' || e.key === 'Enter' && !e.shiftKey && /^#{1,6} [^\n]*$/.test(t.value)) { e.preventDefault(); end(true); H.focus?.(); } }; stage.firstElementChild.append(t); t.focus(); return t;
 }
-stage.addEventListener('keydown', e => { const n = e.target.closest('.n'); if (n && e.key === 'Enter' && !cropping && n.dataset.i >= 0) { e.stopPropagation(); const c = slides[at].cells[+n.dataset.i]; many = mates(c).map(q => slides[at].cells.indexOf(q)); sel = +n.dataset.i; pic = many.length > 1 ? null : n.dataset.p || null; render(); } });
+stage.addEventListener('keydown', e => { const n = e.target.closest('.n'); if (n && e.key === 'Enter' && !cropping && n.dataset.i >= 0) { e.stopPropagation(); const c = slides[at].cells[+n.dataset.i]; many = mates(c).map(q => slides[at].cells.indexOf(q)); sel = +n.dataset.i; pic = many.length > 1 ? null : n.dataset.p || null; render(); H.focus?.(); } });
 // ---------- whole slides, from the strip ----------
 const turn = i => { at = clamp(i, 0, slides.length - 1); sel = -1; cropping = null; render(); reveal(slides[at].start); $('thumbs').children[at].focus({ preventScroll: true }); };
 function slideEdit(r, t) { if (!r) { say('This slide leaves a code block or a comment open, so moving it would swallow its neighbours. Close it in the text first.'); return false; } cropping = null; drawing = false; sel = -1; at = r.at; commit(r.src); reveal(slides[at].start); say(t); return true; }
@@ -318,10 +318,12 @@ $('newslide').onclick = () => { if (!slideEdit(Deck.addSlide(src.value, at), 'Ad
 $('dupslide').onclick = () => slideEdit(Deck.copySlide(src.value, at), 'Duplicated the slide.');
 $('delslide').onclick = () => slideEdit(Deck.removeSlide(src.value, at), `Deleted slide ${at + 1}. Undo brings it back.`);
 $('thumbs').addEventListener('pointerdown', e => {
-  const b = e.target.closest('button'), strip = $('thumbs'); if (!b || e.button) return; const from = [...strip.children].indexOf(b), x0 = e.clientX; let to = null, line = null, timer = 0, x = x0;
+  let b = e.target.closest('button'), from; const strip = $('thumbs'); if (!b || e.button) return; from = [...strip.children].indexOf(b); const x0 = e.clientX, typing = root.activeElement?.tagName === 'TEXTAREA';
+  if (typing) { const n = slides.length, was = at; root.activeElement.blur(); if (from > was) from += slides.length - n; b = strip.children[from]; } // saving the words redraws the strip, so do it before the press, not in the middle of it
+   let to = null, line = null, timer = 0, x = x0;
   const place = () => { const k = [...strip.children].filter(q => q !== line); let i = k.findIndex(q => { const r = q.getBoundingClientRect(); return x < r.left + r.width / 2; }); if (i < 0) i = k.length; to = i > from ? i - 1 : i; const q = k[Math.min(i, k.length - 1)]; line.style.left = (i < k.length ? q.offsetLeft - 8 : q.offsetLeft + q.offsetWidth + 4) + 'px'; };
   const move = v => { x = v.clientX; if (!line) { if (Math.abs(x - x0) < 6) return; strip.setPointerCapture(e.pointerId); line = el('i', 'drop'); strip.append(line); b.classList.add('lifted'); timer = setInterval(() => { const r = strip.getBoundingClientRect(), d = x < r.left + 40 ? -14 : x > r.right - 40 ? 14 : 0; if (d) { strip.scrollLeft += d; place(); } }, 30); } place(); };
-  const end = v => { for (const [n, f] of [['pointermove', move], ['pointerup', end], ['pointercancel', end]]) strip.removeEventListener(n, f); clearInterval(timer); if (!line) return; line.remove(); b.classList.remove('lifted'); if (v.type !== 'pointerup') return; if (at !== from) { at = from; sel = -1; render(); } moveTo(to); strip.children[at].focus({ preventScroll: true }); };
+  const end = v => { for (const [n, f] of [['pointermove', move], ['pointerup', end], ['pointercancel', end]]) strip.removeEventListener(n, f); clearInterval(timer); if (!line) { if (typing && v.type === 'pointerup') turn(from); return; } line.remove(); b.classList.remove('lifted'); if (v.type !== 'pointerup') return; if (at !== from) { at = from; sel = -1; render(); } moveTo(to); strip.children[at].focus({ preventScroll: true }); };
   strip.addEventListener('pointermove', move); strip.addEventListener('pointerup', end); strip.addEventListener('pointercancel', end);
 });
 function stripKey(K, mod, go) {
@@ -330,6 +332,7 @@ function stripKey(K, mod, go) {
   if (K === 'backspace' || K === 'delete') { go(() => $('delslide').click()); return true; } if (mod && K === 'd') { go(() => $('dupslide').click()); return true; }
   return false;
 }
+const press = id => { if (!$(id).hidden) $(id).click(); }; // a key does what its button does, and nothing when the button is not there
 function key(e) {
   if (e.composedPath()[0].closest?.('textarea,input')) return; const mod = e.metaKey || e.ctrlKey, K = e.key.toLowerCase(), go = f => { e.preventDefault(); f(); };
   if (cropping) { if (K === 'escape') go(() => endCrop(true)); else if (K === 'enter') go(() => endCrop()); return; }
@@ -337,11 +340,11 @@ function key(e) {
   if ($('thumbs').contains(root.activeElement) && stripKey(K, mod, go)) return;
   if (mod && K === 'm') return go(() => $('newslide').click());
   if (K === 'escape') return go(() => { drawing = false; if (inn) inn = null; else sel = -1; render(); });
+  if (mod && K === 'g') return go(() => press(e.shiftKey ? 'ungroup' : 'group')); // also with nothing selected, or Obsidian opens its graph
   const M = chosen(); if (!M.length) return;
-  if (mod && K === 'g') return go(() => $(e.shiftKey ? 'ungroup' : 'group').click());
-  if (mod && K === 'd') return go(() => $('dup').click());
-  if (mod && K === 'arrowup') return go(() => $('front').click()); if (mod && K === 'arrowdown') return go(() => $('behind').click());
-  if (K === 'backspace' || K === 'delete') return go(() => $('del').click());
+  if (mod && K === 'd') return go(() => press('dup'));
+  if (mod && K === 'arrowup') return go(() => press('front')); if (mod && K === 'arrowdown') return go(() => press('behind'));
+  if (K === 'backspace' || K === 'delete') return go(() => press('del'));
   const d = { arrowleft: [-1, 0], arrowright: [1, 0], arrowup: [0, -1], arrowdown: [0, 1] }[K];
   if (d && !mod && inn) { const n = pieceNode(inn.sel[0]); if (inn.sel.length === 1 && n.item.up) go(() => { const p = spotOf(n.item); writeFig(Figure.place(figure(), n.item, [p[0] + d[0], p[1] + d[1], ...p.slice(2)]), 'Moved.', [n.item.i]); }); return; }
   if (d && !mod && M.every(m => m.grid?.float)) go(() => { const keep = [...many], q = pic; commit(Deck.setPlaces(src.value, M.map(cell => { const r = rectOf(cell); return { cell, g: Deck.free(one1(r.x + d[0]), one1(r.y + d[1]), r.w, r.h) }; })).src); many = keep; sel = keep[0]; pic = q; render(); });
@@ -353,10 +356,12 @@ if ($('open')) $('open').onchange = async e => { const f = e.target.files[0]; if
 async function addFiles(files) {
   for (const f of files) { if (f.type && !/^image\//.test(f.type)) continue; try { const tok = await H.addFile(f); doSpan(Deck.addPictures(src.value, slides[at], Deck.imageTokens(tok)), 'Added ' + f.name + '.'); } catch (x) { say('Could not add ' + f.name + '. ' + (x.message || '')); } }
 }
-$('add').onchange = e => { addFiles([...e.target.files]); e.target.value = ''; };
+$('add').onchange = e => { addFiles([...e.target.files]); e.target.value = ''; H.focus?.(); };
 stage.addEventListener('dragover', e => e.preventDefault()); stage.addEventListener('drop', e => { e.preventDefault(); addFiles(H.dropped?.(e) || [...e.dataTransfer.files]); });
 const exportDeck = () => toPptx(slides, scenes, images, src.value);
 $('save').onclick = async () => { const b = $('save'); b.disabled = true; try { say(await H.save(await exportDeck())); } catch (x) { say('Export did not finish: ' + (x.message || x)); } b.disabled = false; };
+// A pressed button is often hidden by what it did. The keyboard goes back to the slide, unless it already moved on to a thumbnail or a text box.
+root.addEventListener('click', e => { const b = e.target.closest?.('button'), a = root.activeElement; if (b && !$('thumbs').contains(b) && !$('thumbs').contains(a) && a?.tagName !== 'TEXTAREA' && (e.detail || b.hidden || b.disabled)) H.focus?.(); });
 const sizes = new ResizeObserver(scale); sizes.observe(stage);
 // The text changed outside the slide. `pos` is where the cursor is, if it is known.
 const follow = p => { const s = Deck.parse(src.value), i = s.findIndex(q => p <= q.end); return i < 0 ? s.length - 1 : i; };
