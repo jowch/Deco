@@ -76,7 +76,7 @@ export class DeckDriver {
     const bar = await this.page.locator(V + '.tools button:not([hidden]):not([disabled])').evaluateAll(b => b.map(x => x.getAttribute('aria-label')).filter(n => !/^(New slide|Add pictures|Export|More)/.test(n)));
     return [...new Set([...bar, ...await this.menu()])];
   }
-  async menu() { const m = this.page.locator(V + '#more'); if (await m.isDisabled()) return []; await m.click(); const L = await this.items(); await this.closeMenu(); return L; }
+  async menu() { const m = this.page.locator(V + '#more'); if (!await m.count() || await m.isDisabled()) return []; await m.click(); const L = await this.items(); await this.closeMenu(); return L; }
   async items() { return this.page.locator('.menu .menu-item-title').allTextContents(); }
   async closeMenu() { if (await this.page.locator('.menu').count()) { await this.page.keyboard.press('Escape'); await this.settle(); } }
   async choose(name) { const i = this.page.locator('.menu .menu-item').filter({ has: this.page.getByText(name, { exact: true }) }); if (!await i.count()) { const L = await this.items(); await this.closeMenu(); fail(`No "${name}" in the menu. Showing: ${L.join(', ')}`); } await i.click(); await this.settle(); }
@@ -105,10 +105,10 @@ export class DeckDriver {
   }
   async press(keys) { await this.page.keyboard.press(keys); await this.settle(); }
   async type(t) { await this.page.keyboard.type(t); await this.settle(); }
-  async button(name) { // the way a person gets there: the toolbar, else the menu
-    const b = this.page.locator(V + '.tools').getByRole('button', { name, exact: true });
+  async button(name) { // the way a person gets there: the toolbar, else the menu. Builds up to 8 had every button on the page
+    const b = this.page.locator(V + '.wrap').getByRole('button', { name, exact: true });
     if (await b.count() && await b.isVisible()) { if (await b.isDisabled()) fail(`"${name}" is grey. Working: ${(await this.buttons()).join(', ')}`); await b.click(); await this.settle(); return; }
-    if (/ slide$/.test(name)) await this.rightClickSlide(await this.slideNo()); else { const m = this.page.locator(V + '#more'); if (await m.isDisabled()) fail(`No "${name}": nothing is selected`); await m.click(); }
+    if (/ slide$/.test(name)) await this.rightClickSlide(await this.slideNo()); else { const m = this.page.locator(V + '#more'); if (!await m.count() || await m.isDisabled()) fail(`No "${name}": nothing is selected`); await m.click(); }
     await this.choose(name);
   }
   async finishTyping() { if (await this.page.locator(V + '#stage textarea').count()) await this.press('Escape'); }
