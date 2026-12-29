@@ -1,0 +1,18 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { Deck as D } from '../src/core.js';
+const add = (s, i = 0, t = 'New') => { const r = D.addText(s, D.parse(s)[i], t); assert.equal(r.src.slice(r.from, r.from + t.length), t); return r.src; };
+const is = (name, got, want) => test('add text: ' + name, () => assert.equal(got, want));
+is('after a title', add('# A\n'), '# A\n\nNew\n');
+is('no line at the end', add('# A'), '# A\n\nNew');
+is('before the next slide', add('# A\n\nx\n\n## B\n'), '# A\n\nx\n\nNew\n\n## B\n');
+is('next slide with no blank line', add('# A\n## B\n'), '# A\n\nNew\n\n## B\n');
+is('under pictures it is text, not a caption', add('# A\n\n![](a.png)\ncap\n'), '# A\n\n![](a.png)\ncap\n\nNew\n');
+is('before a footer', add('# A\n\nx\n\n{footer}\nsmall\n'), '# A\n\nx\n\nNew\n\n{footer}\nsmall\n');
+is('before things on top', add('# A\n{10,10 5x5}\nq\n'), '# A\n\nNew\n\n{10,10 5x5}\nq\n');
+is('before a figure on top', add('# A\n\n{5,5 9x9}\n![](a.png)\n{box 5,5 2x2}\n'), '# A\n\nNew\n\n{5,5 9x9}\n![](a.png)\n{box 5,5 2x2}\n');
+is('after a figure block', add('# A\n\n```figure\n[a] a.png\n```\n'), '# A\n\n```figure\n[a] a.png\n```\n\nNew\n');
+is('empty note', add(''), 'New');
+is('only properties', add('---\na: 1\n---\n'), '---\na: 1\n---\nNew');
+is('above speaker notes and references', add('# A\n\n%% say %%\n\n[^a]: Ref\n'), '# A\n\nNew\n\n%% say %%\n\n[^a]: Ref\n');
+is('empty slide between rules', add('# A\n\n---\n\n---\n\n# B\n', 1), '# A\n\n---\nNew\n\n\n---\n\n# B\n');
