@@ -243,7 +243,7 @@ stage.addEventListener('pointerdown', e => {
     track(e, v => { const [a, b] = spot(v); z = { x: Math.min(a, x), y: Math.min(b, y), w: Math.abs(a - x), h: Math.abs(b - y) }; m = newMarks(m); m.append(overlay('draft', z)); },
       v => { drawing = false; if (v.type !== 'pointerup') { render(); return; } if (!z || z.w < 8 && z.h < 8) z = { x, y, w: 192, h: 108 }; if (boxOnPanel(x, y, z)) return; doSpan(Deck.insert(src.value, slides[at], '{box ' + Deck.gridToTag(Deck.free(Math.round(z.x / 12.8), Math.round(z.y / 7.2), Math.max(1, Math.round(z.w / 12.8)), Math.max(1, Math.round(z.h / 7.2)))) + '}')); say('Drew a white box. Group it with a picture to keep them together.'); }); return; }
   if (inn && target.dataset.f && target.classList.contains('h')) { e.preventDefault(); figureDown(e, sel, +target.dataset.f, true); return; }
-  const hit = target.closest('.n'); if (!hit) { sel = -1; render(); return; }
+  const hit = target.closest('.n'); if (!hit) { sel = -1; render(); H.focus?.(); return; }
   if (hit.dataset.f && !(e.shiftKey && sel >= 0 && !inn)) { e.preventDefault(); src.blur(); root.activeElement?.closest?.('#stage')?.blur?.(); H.focus?.(); figureDown(e, +hit.dataset.i, +hit.dataset.f, false); return; }
   const size = target.classList.contains('h'), i = +hit.dataset.i, p = hit.dataset.p || null; e.preventDefault(); src.blur(); root.activeElement?.closest?.('#stage')?.blur?.(); H.focus?.();
   if (i < 0) { const r = scenes[at].nodes.find(z => z.refs)?.refs.find(z => !z.missing); sel = -1; render(); if (r) { reveal(r.start); say('References come from the footnotes in the text. They are shown on every slide that cites them.'); } return; }
