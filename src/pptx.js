@@ -56,6 +56,13 @@ export async function toPptx(slides, scenes, images, source) {
   }
   // PptxGenJS ignores a placeholder's own size, so titles go in as text boxes and are promoted to real title placeholders here.
   for (const f of zip.file(/^ppt\/slides\/slide\d+\.xml$/)) zip.file(f.name, (await f.async('string')).replace(/(name="Deck title"[^>]*>(?:(?!<p:nvPr).)*?)<p:nvPr\s*(?:\/>|>\s*<\/p:nvPr>)/gs, '$1<p:nvPr><p:ph type="title"/></p:nvPr>').replace(/(name="Deck title".*?<p:cNvSpPr) txBox="1"/gs, '$1'));
+  // PptxGenJS also puts the layout's title on every slide as a second, empty box ("Click to add title"). Ours is the title, so that one goes.
+  for (const f of zip.file(/^ppt\/slides\/slide\d+\.xml$/)) zip.file(f.name, (await f.async('string')).replace(/<p:sp>(?:(?!<\/p:sp>).)*?<\/p:sp>/gs, m => /<p:ph\s[^>]*hasCustomPrompt/.test(m) ? '' : m));
+  // The layout's title looks like the deck's, so new slides and PowerPoint's Reset keep the style.
+  for (const f of zip.file(/^ppt\/slideLayouts\/slideLayout\d+\.xml$/)) {
+    const x = await f.async('string'), name = x.match(/<p:cSld name="Deck (\w+)"/)?.[1]; if (!name) continue; const ink = name === 'light' ? '<a:schemeClr val="tx1"/>' : `<a:srgbClr val="${THEMES[name].ink}"/>`;
+    zip.file(f.name, x.replace(/<p:ph\s[^>]*type="title"[^>]*\/>/, '<p:ph type="title"/>').replace(/name="Text 0"/, 'name="Title"').replace(/<p:txBody>.*?<\/p:txBody>/s, `<p:txBody><a:bodyPr wrap="square" lIns="0" tIns="0" rIns="0" bIns="0" anchor="t"><a:normAutofit/></a:bodyPr><a:lstStyle><a:lvl1pPr algn="l" marL="0" indent="0"><a:lnSpc><a:spcPts val="3450"/></a:lnSpc><a:buNone/><a:defRPr sz="3150" b="1"><a:solidFill>${ink}</a:solidFill><a:latin typeface="${Deck.FONT}"/></a:defRPr></a:lvl1pPr></a:lstStyle><a:p><a:r><a:rPr lang="en-US"/><a:t>Click to add title</a:t></a:r></a:p></p:txBody>`));
+  }
   // Blocks grouped on the slide become real PowerPoint groups.
   for (const f of zip.file(/^ppt\/slides\/slide\d+\.xml$/)) {
     let id = 5000, run = null; const x = await f.async('string'), parts = x.split(/(<p:(sp|pic|graphicFrame)>.*?<\/p:\2>)/s), out = []; // [between, shape, tag, between, ...]

@@ -2,7 +2,7 @@
 
 An Obsidian plugin that shows a Markdown note as slides. You write the text in the note, arrange the figures on the slide, and every drag is saved back as short, readable markup. Exports editable PowerPoint files.
 
-Early version (0.1.0), desktop only. The markup may still change, and the plugin rewrites notes, so try it in a test vault first.
+Early version (0.1.1), desktop only. The markup may still change, and the plugin rewrites notes, so try it in a test vault first.
 
 ## Install by hand
 
