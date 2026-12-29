@@ -71,7 +71,7 @@ The letters show where each panel goes. An indented line belongs to the line abo
 - `src/main.js`: the Obsidian host (vault pictures, undo, renames, export file).
 - `src/pptx.js`: PowerPoint export, with fixes to PptxGenJS output.
 
-`npm test` runs the parser, layout and edit tests. The Obsidian side has only been tested by hand-run scripts, not by tests in this repository.
+`npm test` runs the parser, layout and edit tests in a second. `npm run verify` drives the plugin in real Obsidian and measures it against [verify/TARGET.md](verify/TARGET.md); see [verify/README.md](verify/README.md).
 
 ## Known limits
 

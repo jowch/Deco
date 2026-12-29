@@ -1,0 +1,38 @@
+// Slides that were not written to flatter the layout. Used by the layout and export checks.
+const words = n => 'Protein folding rates vary with temperature and salt across the whole panel of mutants we tested so far'.split(' ').slice(0, n).join(' ');
+export const SLIDES = {
+  'opening': '# A talk with a fairly long opening title that needs two lines\n\nA. Speaker, January\n',
+  'title only': '## Questions\n',
+  'long title': '## This heading runs on because results headings often state the whole finding, with numbers, n = 24\n\n- one\n- two\n',
+  'twelve bullets': '## Many points\n\n' + Array.from({ length: 12 }, (_, i) => `- Point ${i + 1}: ${words(6)}`).join('\n') + '\n',
+  'too much text': '## Wall of text\n\n' + Array.from({ length: 18 }, () => words(19) + '.').join('\n\n') + '\n',
+  'nested list': '## Nested\n\n1. First\n   - inner a\n   - inner b\n2. Second\n\t- tabbed\n',
+  'long word': '## Long word\n\n- https://example.org/a/very/long/address/that/has/no/spaces/in/it/at/all/and/keeps/going/and/going/until/it/must/break.html\n',
+  'marks': '## Marks\n\nSome **bold**, *slanted*, `code`, a [link](https://example.org) and H2O with 10,000 cells, 5 µm × 3 °C, α → β.\n',
+  'other scripts': '## 日本語とемоджи 🎉\n\n- 細胞の画像\n- Δx ≤ 5 µm\n- مرحبا\n',
+  'one picture': '## One picture\n\n![P](paper.png)\n',
+  'picture and text': '## Picture and text\n\n![P](field-c.png)\n\n- taller than wide\n- so the text sits beside it\n',
+  'six pictures': '## Six\n\n![1](red.png) ![2](blue.png) ![3](ridge.png)\n![4](field-a.png) ![5](field-b.png) ![6](field-c.png)\na | b | c\n',
+  'thin strip': '## Gel\n\n![G](gel-strip.png)\nA very wide strip\n\n- lanes 1 to 4\n',
+  'tall strip': '## Tall\n\n![T](tall.png)\n\n- a very tall picture\n- and text\n',
+  'wide table': '## Table\n\n| Sample | Mean | SD | n | p | Note |\n| --- | --- | --- | --- | --- | --- |\n' + Array.from({ length: 7 }, (_, i) => `| mutant ${i} | 1.${i} | 0.${i} | 24 | 0.0${i} | ${words(4)} |`).join('\n') + '\n',
+  'table and picture': '## Both\n\n| a | b |\n| - | - |\n| 1 | 2 |\n\n![R](ridge.png)\n',
+  'figure': '## Figure\n\n```figure\na b\nc b\n\n[a] paper.png\n    crop 3,9 44x37\n    label Control\n[c] ridge.png\n    label Treated\n    box 10,10 25x20 n = 24\n[b] group 4:3\n    label Response\n    field-b.png at 0,0 wide 100\n    paper.png at 47,56 wide 53\n        crop 53,59 44x37\n    box 5,5 20x10\n```\n\nWhat it shows, in a line.\n',
+  'figure and list': '## Figure and list\n\n- first\n- second\n\n```figure\na b\n\n[a] red.png\n    left label Day 1\n[b] blue.png\n```\n',
+  'layers': '## Layers\n\n{10,25 45x60}\n![P](paper.png)\n{box 12,27 10x10}\n\n{45,40 40x45}\n{crop 10,10 60x60}\n![R](ridge.png)\n\n{60,25 30x10}\nA **placed** note\n',
+  'references': '## Claims[^x]\n\nAs shown before[^y].\n\n![P](field-b.png)\nA caption[^x]\n\n%% say this slowly %%\n',
+  'footer': '## Footer\n\n![P](field-b.png)\n\n{footer}\nPreliminary, do not share\n',
+  'pinned': '## Pinned\n\n{right 1/3 bleed}\n![T](tall.png)\n\n- the rest\n- makes room\n',
+  'background': '# On a picture\n\n{full}\n![R](ridge.png)\n',
+  'dark': '{dark}\n## Dark\n\n- light words\n\n| a | b |\n| - | - |\n| 1 | 2 |\n',
+  'quote': '---\n\n> The figure is the argument.\n',
+  'two columns': '## Columns\n\n### Left\n- a\n- b\n\n### Right\n- c\n- d\n',
+  'four blocks': '## Four\n\nalpha words\n\nbeta words\n\ngamma words\n\ndelta words\n',
+  'code': '## Code\n\n```python\nx = 1\nprint(x)\n```\n',
+  'equation': '## Equation\n\nThe rate is $k = A e^{-E/RT}$ here.\n\n$$\\frac{a}{b}$$\n',
+  'callout': '## Callout\n\n> [!note] Remember\n> to breathe\n',
+  'highlight and strike': '## Marks two\n\nSome ==marked== and ~~struck~~ words.\n',
+  'svg': '## Vector\n\n![C](curve.svg)\n',
+};
+export const NAMES = Object.keys(SLIDES);
+export const DECK = NAMES.map(n => SLIDES[n]).join('\n') + '\n[^x]: Smith A, Jones B. A paper with a long title about folding. *Nature*, 2024.\n[^y]: Lee C. Another one. *Cell*, 2023.\n';
