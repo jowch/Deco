@@ -19,7 +19,9 @@ Every build is a pre-release of 0.1.0. The version stays there until the maintai
 
 ## Slides
 
-Under the slide is a strip of all slides, with **New slide**, **Duplicate slide** and **Delete slide**. Drag a slide in the strip to move it. After clicking one:
+The toolbar adds a slide, text, a white box or a picture. The icons after that act on what is selected: crop, group or ungroup, bring forward, send back, and back to layout, which gives a block you placed by hand back to the automatic layout. An icon that does not apply is grey. Point at one to see its name and key. Everything else, such as Duplicate, Delete and Make footer, is in the menu you get from a right click or the last icon.
+
+Under the slide are all slides. Drag one to move it, or right-click it to duplicate or delete it. After clicking one:
 
 | Key | It does |
 | --- | --- |
@@ -31,7 +33,7 @@ Under the slide is a strip of all slides, with **New slide**, **Duplicate slide*
 
 Notes, tags and pictures travel with their slide, and the text of the other slides is never changed. References at the end of the note stay there. If you delete a slide, a reference written on it is kept only if another slide cites it.
 
-**Add text** opens a box to type in. The words join the layout and the rest makes room; drag them to place them yourself. Double-click any text on the slide to change it.
+**Text** opens a box to type in. The words join the layout and the rest makes room; drag them to place them yourself. Double-click any text on the slide to change it.
 
 ## Markup
 

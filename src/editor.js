@@ -1,6 +1,6 @@
 // The slide editor itself: slide, thumbnails and buttons. It knows nothing about where the text and pictures live; the host H supplies those:
 // root (a document or shadow root holding the markup), get(), set(text), undo(), canUndo(), optionally redo(), images, addFile(file) -> Markdown for the picture, save(blob) -> message,
-// and optionally reveal(pos), focus(), blur(), dropped(event).
+// icon(element, name), tip(element, text, keys), menu(items, event or element), and optionally reveal(pos), focus(), blur(), dropped(event).
 import { Deck } from './core.js';
 import { Figure } from './figure.js';
 import { THEMES, toPptx, sourceFromPptx } from './pptx.js';
@@ -38,7 +38,8 @@ export function drawSlide(sc, images, live = true, each) { // each(element, node
 export function mountDeck(H) {
 const measure = deckMeasure, root = H.root, images = H.images, $ = i => root.getElementById(i), stage = $('stage'), src = { get value() { return H.get(); }, set value(v) { H.set(v); }, blur() { H.blur?.(); } };
 
-let slides = [], scenes = [], at = 0, shown = -1, texts = [], sel = -1, pic = null, many = [], cropping = null, inn = null, drawing = false, clip = null;
+let slides = [], scenes = [], at = 0, shown = -1, texts = [], sel = -1, pic = null, many = [], cropping = null, inn = null, drawing = false, clip = null, still = false;
+const RUN = {}, live = { addtext: 1, draw: 1, addpic: 1, more: 1, save: 1, newslide: 1, dupslide: 1, delslide: 1 }, press = id => { if (live[id]) RUN[id](); }; // what each control does, and whether it can now. Buttons, menus and keys all go through here
 const handle = r => { const h = el('i', 'h'); h.style.right = Math.max(-20, r.x + r.w - Deck.W) + 'px'; h.style.bottom = Math.max(-20, r.y + r.h - 720) + 'px'; return h; }; // it hangs off the corner, but never off the slide
 function paint(sc, live) {
   if (!live) return drawSlide(sc, images, false);
@@ -60,24 +61,40 @@ function render() {
   if (sel >= slides[at].cells.length) sel = -1; if (sel < 0) { pic = null; many = []; } many = many.filter(i => i < slides[at].cells.length); if (sel >= 0 && !many.includes(sel)) many = [sel];
   if (sel < 0 || many.length > 1 || !Deck.isFig(slides[at].cells[sel])) inn = null; else if (inn) { inn.sel = inn.sel.filter(pieceNode); if (!inn.sel.length) inn = null; }
   stage.replaceChildren(paint(scenes[at], true)); scale();
-  const strip = $('thumbs'), y = strip.scrollLeft, held = strip.contains(root.activeElement);
-  strip.replaceChildren(...scenes.map((s, i) => { const b = el('button'); b.setAttribute('aria-label', 'Slide ' + (i + 1)); b.setAttribute('aria-current', i === at); b.tabIndex = i === at ? 0 : -1; b.append(paint(s)); b.onclick = () => turn(i); return b; })); strip.scrollLeft = y;
-  const mine = strip.children[at]; if (turned) { const a = mine.offsetLeft, b = a + mine.offsetWidth; if (a < strip.scrollLeft) strip.scrollLeft = a - 12; else if (b > strip.scrollLeft + strip.clientWidth) strip.scrollLeft = b + 12 - strip.clientWidth; } if (held) mine.focus({ preventScroll: true });
-  const c = slides[at].cells[sel], M = chosen(), f = figOf(c), can = (id, on) => { $(id).hidden = !on; }, one = M.length === 1 && !cropping;
-  can('crop', cropping || one && f && images[f.src]); $('crop').textContent = cropping ? 'Done' : 'Crop'; can('uncrop', cropping && (f?.crop || cropping.piece != null && pieceNode(cropping.piece)?.item.crop)); can('dup', M.length && !cropping); can('del', M.length && !cropping);
+  const strip = $('thumbs'), y = strip.scrollLeft, top = strip.scrollTop, held = strip.contains(root.activeElement);
+  strip.replaceChildren(...scenes.map((s, i) => { const b = el('button'); b.setAttribute('aria-label', 'Slide ' + (i + 1)); b.setAttribute('aria-current', i === at); b.tabIndex = i === at ? 0 : -1; b.append(paint(s)); b.onclick = () => turn(i); return b; })); strip.scrollLeft = y; strip.scrollTop = top;
+  const mine = strip.children[at]; if (turned) { const a = mine.offsetLeft, b = a + mine.offsetWidth; if (a < strip.scrollLeft) strip.scrollLeft = a - 12; else if (b > strip.scrollLeft + strip.clientWidth) strip.scrollLeft = b + 12 - strip.clientWidth; const c = mine.offsetTop, d = c + mine.offsetHeight; if (c < strip.scrollTop) strip.scrollTop = c - 12; else if (d > strip.scrollTop + strip.clientHeight) strip.scrollTop = d + 12 - strip.clientHeight; } if (held) mine.focus({ preventScroll: true });
+  const c = slides[at].cells[sel], M = chosen(), f = figOf(c), can = (id, on) => { live[id] = !!on; }, one = M.length === 1 && !cropping;
+  can('crop', cropping || one && f && images[f.src]); can('uncrop', cropping && (f?.crop || cropping.piece != null && pieceNode(cropping.piece)?.item.crop)); can('dup', M.length && !cropping); can('del', M.length && !cropping);
   can('group', M.length > 1 && !cropping && !sameGroup(M) && M.every(groupable)); can('ungroup', !cropping && (M.length > 1 && sameGroup(M) || one && !!c.figs && c.figs.flat().length > 1));
   can('front', !cropping && !!neighbour(1)); can('behind', !cropping && !!neighbour(-1)); can('auto', !cropping && M.some(m => m.tag && !m.tag.fill)); can('bleed', one && canBleed(c)); can('foot', one && !c.figs && !c.footer && !c.tag?.fill && c.items[0]?.k !== 'table');
   can('tofig', one && !inn && c.figs && !Deck.isFig(c) && Deck.toFigure(src.value, c)); can('whole', inn && !cropping);
   if (inn && !cropping) { for (const id of ['auto', 'foot', 'bleed']) can(id, false); for (const [id, [ok]] of Object.entries(INNER)) can(id, ok()); }
   $('draw').setAttribute('aria-pressed', drawing); stage.classList.toggle('drawing', drawing);
   if (cropping && (f || cropping.piece != null)) cropUI(c, f); else cropping = null;
-  ([...$('acts').querySelectorAll('button')].some(b => !b.hidden) ? $('status') : $('acts')).append($('hint')); // in the empty place of the buttons, or under the strip while they are there
-  $('hint').textContent = drawing ? 'Drag on the slide to draw a white box.' : cropping ? 'Drag the edges, or drag the picture under them. Click outside to finish.' : !c ? 'Click something to select it. Shift-click to select more.' : inn ? innerHint() : M.length === 1 && Deck.isFig(c) ? 'The whole figure. Drag it like a picture, or click a panel to work inside it.' : M.length > 1 ? (sameGroup(M) ? 'A group. It moves as one. Click again to pick one part.' : 'Drag to move these together, or group them.') : c.footer ? 'Small print. It stays at the bottom and content makes room for it.' : c.grid?.float ? 'On top. Nothing makes room for it, so it can overlap.' : c.tag ? 'In the layout. The rest makes room for it here.' : 'Automatic. Drop it on another block to rearrange, by an edge to make room there, or anywhere else to put it on top.';
-  const w = scenes.flatMap((s, i) => s.warnings.map(x => `Slide ${i + 1}: ${x}.`)); $('warn').textContent = w.join(' ');
+  $('hint').textContent = drawing ? 'Drag on the slide to draw a white box.' : cropping ? 'Drag the edges, or drag the picture under them. Click outside to finish.' : ''; controls();
+  const w = scenes.flatMap((s, i) => s.warnings.map(x => `Slide ${i + 1}: ${x}.`)); $('warn').textContent = $('warn').title = w.join(' ');
   if ($('undo')) $('undo').disabled = !H.canUndo();
 }
+// ---------- the toolbar and the right-click menus ----------
+// Toolbar buttons never move: what does not fit the selection is grey. Everything rarer is only in the menu.
+function controls() {
+  for (const b of root.querySelectorAll('.tools [data-sel]')) b.disabled = !live[b.id]; $('more').disabled = !!cropping || !many.length;
+  $('ungroup').hidden = !live.ungroup; $('group').hidden = live.ungroup; $('uncrop').hidden = !live.uncrop; $('crop').setAttribute('aria-pressed', !!cropping);
+}
+const MENU = [['crop', 'crop', 'Crop'], ['group', 'group', 'Group'], ['ungroup', 'ungroup', 'Ungroup'], ['front', 'bring-to-front', 'Bring forward'], ['behind', 'send-to-back', 'Send back'], null, ['auto', 'wand-2', 'Back to layout'], ['bleed', 'maximize', 'Bleed to edge'], ['foot', 'panel-bottom', 'Make footer'], ['tofig', 'layout-grid', 'Make figure block'], ['whole', 'box-select', 'Select whole figure'], null, ['dup', 'copy', 'Duplicate'], ['del', 'trash-2', 'Delete']];
+const ADD = [['addtext', 'type', 'Add text'], ['draw', 'square', 'Draw box'], ['addpic', 'image', 'Add pictures']], SLIDE = [['newslide', 'plus', 'New slide'], ['dupslide', 'copy', 'Duplicate slide'], null, ['delslide', 'trash-2', 'Delete slide']];
+const showMenu = (list, where) => H.menu(list.filter(q => !q || live[q[0]]).map(q => q && { icon: q[1], title: q[2], run: () => { press(q[0]); if (!stage.querySelector('textarea') && !$('thumbs').contains(root.activeElement)) H.focus?.(); } }), where);
+for (const b of root.querySelectorAll('.tools button')) { const name = b.getAttribute('aria-label'), text = b.textContent; b.textContent = ''; H.icon(b, b.dataset.icon); if (text) b.append(Object.assign(el('span'), { textContent: text })); H.tip(b, name, b.dataset.keys); b.onclick = () => press(b.id); }
+RUN.more = () => showMenu(MENU, $('more')); RUN.addpic = () => $('add').click();
+stage.addEventListener('contextmenu', e => { // picks what is under the pointer, unless it is part of the selection already
+  if (e.target.closest('textarea')) return; e.preventDefault(); if (cropping) return; drawing = false;
+  const hit = e.target.closest('.n'), i = hit ? +hit.dataset.i : -1, f = hit?.dataset.f, held = i >= 0 && many.includes(i) && (!inn || f != null && inn.sel.some(q => q === +f || !inn.deep && pieceNode(+f)?.panel.i === q));
+  if (!held) { still = true; try { down(e); } finally { still = false; } } showMenu(many.length ? MENU : ADD, e);
+});
+$('thumbs').addEventListener('contextmenu', e => { const b = e.target.closest('button'); if (!b) return; e.preventDefault(); turn([...$('thumbs').children].indexOf(b)); showMenu(SLIDE, e); });
 const reveal = p => H.reveal?.(p);
-function commit(next, put, focusAt) { src.value = next; if (put != null) { $('diff').replaceChildren(put.trim() ? 'Wrote ' : 'Removed the tag', Object.assign(el('b'), { textContent: put.trim() })); } render(); if (focusAt != null) reveal(focusAt); }
+function commit(next, put, focusAt) { src.value = next; if (put != null) { $('diff').replaceChildren(put.trim() ? 'Wrote ' : 'Removed the tag', Object.assign(el('b'), { textContent: put.trim() })); } else say(''); render(); if (focusAt != null) reveal(focusAt); }
 const canBleed = c => !!c?.grid && !c.grid.float && c.figs?.flat().length === 1 && !Deck.isFig(c) && Deck.norm({ ...c.grid, bleed: true }).bleed && Deck.gridToTag(c.grid) !== 'full';
 const figOf = c => { if (!c?.figs || !pic) return null; const [r, k] = pic.split(',').map(Number); return c.figs[r]?.[k] || null; };
 const fi = () => { const [ri, ci] = (pic || '0,0').split(',').map(Number); return { ri, ci }; };
@@ -109,6 +126,7 @@ const apply = (r, keep) => { if (!r || r.src === src.value) { render(); return; 
 function find(match) { const i = slides[at].cells.findIndex(match); if (i >= 0) { sel = i; render(); } }
 // Crop where the picture stands: the whole original appears around the part that is kept.
 function startCrop() {
+  say('');
   const c = slides[at].cells[sel], f = figOf(c), P = inn && pieceNode(inn.sel[0]); if (!f && P?.kind !== 'img') return; const n = P || scenes[at].nodes.find(z => z.fig === f), im = images[n?.src]; if (!n || !im) return;
   const k = n.w / n.crop.w, X = n.x - n.crop.x * k, Y = n.y - n.crop.y * k, W = im.w * k, H = im.h * k;
   cropping = { n, piece: P ? P.item.i : null, im, X, Y, W, H, l: n.crop.x / im.w * 100, t: n.crop.y / im.h * 100, r: 100 - (n.crop.x + n.crop.w) / im.w * 100, b: 100 - (n.crop.y + n.crop.h) / im.h * 100, touched: false }; cropping.was = { ...cropping }; render();
@@ -145,7 +163,6 @@ function writeFig(body, t, keep = [], deep = inn?.deep) {
   if (keep.length) inn = { sel: keep, deep }; else sel = -1; render(); if (t) say(t);
 }
 const single = () => inn?.sel.length === 1 ? pieceNode(inn.sel[0])?.item : null, roots = () => (inn?.sel || []).map(i => pieceNode(i)?.item).filter(q => q?.name);
-const innerHint = () => { const q = single(); return !q ? 'Group these panels to layer them freely.' : q.up ? (q.k === 'box' ? 'A white box. It moves with its panel. ' : 'A piece inside a panel. ') + 'Drag it anywhere; later lines sit on top.' : (q.k === 'group' || q.kids.some(z => z.k !== 'label') ? 'A panel with pieces in it. Click again to reach one. ' : 'A panel. ') + 'Drag it onto another to swap, or to an edge for a new row or column.'; };
 const stackPiece = d => { const n = single(), L = Figure.layers(n), o = L[L.indexOf(n) + d]; writeFig(Figure.restack(figure(), n, d), d > 0 ? 'Brought forward.' : 'Sent back.', [d > 0 ? n.i + o.last - o.i + 1 : o.i]); };
 const INNER = {
   crop: [() => single()?.k === 'img' && !!images[single().src]],
@@ -156,8 +173,8 @@ const INNER = {
   dup: [() => !!single(), () => { const q = single(); writeFig(Figure.duplicate(figure(), q), 'Duplicated.', q.up ? [q.last + 1] : []); }],
   del: [() => !!single(), () => writeFig(Figure.remove(figure(), single()), 'Deleted. The picture file is untouched.')],
 };
-$('whole').onclick = () => { inn = null; render(); };
-$('tofig').onclick = () => { const r = Deck.toFigure(src.value, slides[at].cells[sel]); if (r) doSpan(r, 'Turned into a figure block. Captions became labels.'); };
+RUN.whole = () => { inn = null; render(); };
+RUN.tofig = () => { const r = Deck.toFigure(src.value, slides[at].cells[sel]); if (r) doSpan(r, 'Turned into a figure block. Captions became labels.'); };
 function endPieceCrop(z) {
   const q = pieceNode(z.piece).item, host = q.up && pieceNode(q.up.i), old = q.crop || { l: 0, t: 0, r: 0, b: 0 }, fine = (a, b) => 100 - a - b < 50 ? one1 : r0, v = {}; for (const [d, o] of [['l', 'r'], ['r', 'l'], ['t', 'b'], ['b', 't']]) v[d] = Math.abs(z[d] - z.was[d]) < .01 ? old[d] : fine(z[d], z[o])(z[d]);
   cropping = null; writeFig(Figure.crop(figure(), q, v, host && [one1((z.X + z.W * z.l / 100 - host.x) / host.w * 100), one1((z.Y + z.H * z.t / 100 - host.y) / host.h * 100), one1(z.W * (100 - z.l - z.r) / host.w)]), 'Cropped.', [q.i]);
@@ -195,32 +212,32 @@ function put(g) { const c = slides[at].cells[sel], f = figOf(c), multi = c.figs 
 
 const step = (f, t) => { const was = src.value; f(); if (src.value === was) return; let a = 0; while (was[a] === src.value[a]) a++; at = follow(a); sel = -1; cropping = null; $('diff').textContent = t; render(); }, undoLast = () => { if (H.canUndo()) step(H.undo, 'Undone.'); };
 if ($('undo')) $('undo').onclick = undoLast;
-$('auto').onclick = () => { const M = chosen(); if (M.length === 1 && M[0].grp == null) { put(null); return; } const keep = [...many]; commit(Deck.setPlaces(src.value, M.filter(m => m.tag && !m.tag.fill).map(cell => ({ cell, g: null }))).src); many = keep; sel = keep[0]; render(); say('Back in the layout.'); };
-$('draw').onclick = () => { drawing = !drawing; cropping = null; sel = -1; render(); };
-$('crop').onclick = () => cropping ? endCrop() : startCrop();
-$('uncrop').onclick = () => { const c = slides[at].cells[sel]; if (cropping?.piece != null) { const n = pieceNode(cropping.piece); cropping = null; writeFig(Figure.crop(figure(), n.item, { l: 0, t: 0, r: 0, b: 0 }), 'Uncropped.', [n.item.i]); return; } cropping = null; apply(Deck.setCrop(src.value, c, fi(), null), true); };
+RUN.auto = () => { const M = chosen(); if (M.length === 1 && M[0].grp == null) { put(null); return; } const keep = [...many]; commit(Deck.setPlaces(src.value, M.filter(m => m.tag && !m.tag.fill).map(cell => ({ cell, g: null }))).src); many = keep; sel = keep[0]; render(); say('Back in the layout.'); };
+RUN.draw = () => { drawing = !drawing; cropping = null; sel = -1; render(); };
+RUN.crop = () => cropping ? endCrop() : startCrop();
+RUN.uncrop = () => { const c = slides[at].cells[sel]; if (cropping?.piece != null) { const n = pieceNode(cropping.piece); cropping = null; writeFig(Figure.crop(figure(), n.item, { l: 0, t: 0, r: 0, b: 0 }), 'Uncropped.', [n.item.i]); return; } cropping = null; apply(Deck.setCrop(src.value, c, fi(), null), true); };
 const onePic = () => { const c = slides[at].cells[sel]; return many.length === 1 && pic && c?.figs && c.figs.flat().length > 1 ? c : null; };
 function del() { const M = chosen(); if (!M.length) return; const r = Deck.remove(src.value, M, onePic() ? fi() : null); sel = -1; many = []; commit(r.src); say('Deleted. The picture file is untouched.'); }
 function dup() { const M = chosen(), c = M[0]; if (!M.length) return; if (M.length === 1 && c.figs && !Deck.isFig(c) && !(c.grid?.float && c.figs.flat().length === 1)) { doSpan(Deck.twin(src.value, c, fi()), 'Duplicated.', (() => { const { ri, ci } = fi(); return ri + ',' + (ci + 1); })()); return; } copy(); paste(); say('Duplicated.'); }
 function copy() { const M = chosen(), c = onePic(); if (!M.length) return; if (inn) { const q = pieceNode(inn.sel[0]).item; if (inn.sel.length > 1 || q.k !== 'img') { say('Only one picture at a time can be copied out of a figure. Duplicate works on anything inside it.'); return; } clip = { text: (q.crop ? '{' + Deck.cropToTag(q.crop) + '}\n' : '') + `![${q.src.replace(/\.\w+$/, '')}](${q.src})`, slide: at, n: 0 }; say('Copied.'); return; } clip = { text: c ? Deck.dump(src.value, [{ figs: [[c.figs[fi().ri][fi().ci]]] }]) : null, src: src.value, cells: M, tight: sameGroup(M), slide: at, n: 0 }; say('Copied.'); }
 function paste() { if (!clip) return; if (clip.slide === at) clip.n++; else { clip.slide = at; clip.n = 0; } const t = (clip.text ?? Deck.dump(clip.src, clip.cells, clip.n * 3, clip.tight)).trim(), C = Deck.parse(t)[0].cells, r = C.length === 1 && !C[0].tag && !Deck.isFig(C[0]) && C[0].figs?.length === 1 && C[0].figs[0], figs = r && !r.cap && !r.some(f => f.cap) ? [...r] : null;
   doSpan(figs ? Deck.addPictures(src.value, slides[at], figs) : Deck.insert(src.value, slides[at], t), 'Pasted.'); }
-$('dup').onclick = () => inn ? INNER.dup[1]() : dup(); $('del').onclick = () => inn ? INNER.del[1]() : del();
-$('group').onclick = () => { if (inn) { INNER.group[1](); return; } const M = chosen(); if ($('group').hidden) return; const alone = M.map(cell => ({ cell, g: freeOf(rectOf(cell)) })); doSpan(Deck.group(src.value, alone), 'Grouped. No blank line between blocks means one group.'); };
-$('ungroup').onclick = () => { if ($('ungroup').hidden) return; if (inn) { INNER.ungroup[1](); return; } const M = chosen(); if (M.length > 1) { doSpan(Deck.ungroup(src.value, M), 'Ungrouped. Blank lines between the blocks again.'); return; }
+RUN.dup = () => inn ? INNER.dup[1]() : dup(); RUN.del = () => inn ? INNER.del[1]() : del();
+RUN.group = () => { if (inn) { INNER.group[1](); return; } const M = chosen(); const alone = M.map(cell => ({ cell, g: freeOf(rectOf(cell)) })); doSpan(Deck.group(src.value, alone), 'Grouped. No blank line between blocks means one group.'); };
+RUN.ungroup = () => { if (inn) { INNER.ungroup[1](); return; } const M = chosen(); if (M.length > 1) { doSpan(Deck.ungroup(src.value, M), 'Ungrouped. Blank lines between the blocks again.'); return; }
   const c = M[0], N = scenes[at].nodes.filter(n => n.cell === c), places = c.figs.map((r, ri) => r.map((f, ci) => { const n = N.find(z => z.fig === f), cap = N.find(z => z.caption && Math.abs(z.x - n.x) < 2 && z.y > n.y && z.y - n.y - n.h < 12); return Deck.free(one1(n.x / 12.8), one1(n.y / 7.2), one1(n.w / 12.8), Math.ceil(((cap ? cap.y + cap.h : n.y + n.h) - n.y) / 7.2 * 10 + 1) / 10); }));
   const under = c.figs.map((r, ri) => { const q = r.cap && r.length > 1 && N.find(z => z.caption && z.y > N.find(n => n.fig === r[0]).y && Math.abs(z.x - N.find(n => n.fig === r[0]).x) < 2); return q ? Deck.free(one1(q.x / 12.8), one1(q.y / 7.2), one1(q.w / 12.8), one1(q.h / 7.2 + .4)) : null; });
   c.figs.forEach((r, ri) => { if (under[ri]) { const n = N.find(z => z.fig === r[0]); places[ri][0] = Deck.free(one1(n.x / 12.8), one1(n.y / 7.2), one1(n.w / 12.8), Math.ceil(n.h / 7.2 * 10 + 1) / 10); } });
   doSpan(Deck.explode(src.value, c, places, under), 'Ungrouped. Each picture stays where it was.'); };
 function restack(dir) { const q = neighbour(dir); if (!q) return; const up = dir > 0, r = Deck.swap(src.value, up ? q.me : q.it, up ? q.it : q.me), mine = up ? r.second : r.first; sel = -1; commit(r.src); pickRange(mine.from, mine.to); say(up ? 'Brought forward. Later in the text means on top.' : 'Sent back. Earlier in the text means underneath.'); }
-$('front').onclick = () => inn ? INNER.front[1]() : restack(1); $('behind').onclick = () => inn ? INNER.behind[1]() : restack(-1);
-$('foot').onclick = () => put('footer');
-$('bleed').onclick = () => { const g = { ...slides[at].cells[sel].grid }; if (!g.w) return; g.bleed = !g.bleed; put(g); };
+RUN.front = () => inn ? INNER.front[1]() : restack(1); RUN.behind = () => inn ? INNER.behind[1]() : restack(-1);
+RUN.foot = () => put('footer');
+RUN.bleed = () => { const g = { ...slides[at].cells[sel].grid }; if (!g.w) return; g.bleed = !g.bleed; put(g); };
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), overlay = (cls, z) => { const q = el('div', cls); Object.assign(q.style, { left: z.x + 'px', top: z.y + 'px', width: z.w + 'px', height: z.h + 'px' }); return q; };
 const toGrid = z => { const w = clamp(Math.round((z.w + 24) / Deck.cw), 1, 12), h = clamp(Math.ceil((z.h + 24) / Deck.rh - .05), 1, 8); return { c: clamp(Math.round((z.x - Deck.MX) / Deck.cw) + 1, 1, 13 - w), r: clamp(Math.round((z.y - Deck.MY) / Deck.rh) + 1, 1, 9 - h), w, h }; };
 const label = (box, z, t) => { const q = overlay('ghost', z); q.append(Object.assign(el('b'), { textContent: t })); if (z.x > 960 && z.w < 300) Object.assign(q.firstChild.style, { left: 'auto', right: 0 }); if (z.y < 0) q.firstChild.style.top = -z.y + 'px'; box.append(q); };
-function track(e, move, up) { stage.setPointerCapture(e.pointerId); const end = v => { stage.removeEventListener('pointermove', move); for (const t of ['pointerup', 'pointercancel']) stage.removeEventListener(t, end); up(v); }; stage.addEventListener('pointermove', move); stage.addEventListener('pointerup', end); stage.addEventListener('pointercancel', end); }
+function track(e, move, up) { if (still) return; stage.setPointerCapture(e.pointerId); const end = v => { stage.removeEventListener('pointermove', move); for (const t of ['pointerup', 'pointercancel']) stage.removeEventListener(t, end); up(v); }; stage.addEventListener('pointermove', move); stage.addEventListener('pointerup', end); stage.addEventListener('pointercancel', end); }
 const spot = v => { const b = stage.getBoundingClientRect(), k = Deck.W / b.width; return [(v.clientX - b.left) * k, (v.clientY - b.top) * k]; };
 const newMarks = old => { old?.remove(); const m = el('div', 'marks'); stage.firstElementChild.append(m); return m; };
 // Snap a moving box to the edges and centres of what is on the slide, and to the margins
@@ -239,9 +256,10 @@ function edge(mx, my, z, text) {
   if (L || Q) { const w = near((z.w + 24) / Deck.cw, [3, 4, 6, 8, 9]); return { c: L ? 1 : 13 - w, r: 1, w, h: 8, bleed: false }; }
   const h = near((z.h + 24) / Deck.rh, [2, 4, 6]); return { c: 1, r: U ? 1 : 9 - h, w: 12, h, bleed: false };
 }
-stage.addEventListener('pointerdown', e => {
-  say('');
-  if (e.target.closest('textarea') || e.button) return;
+const MAC = /Mac/.test(navigator.platform);
+stage.addEventListener('pointerdown', e => { if (!e.target.closest('textarea')) say(''); if (!e.button && !(MAC && e.ctrlKey)) down(e); }); // Ctrl+click on a Mac is a right click
+function down(e) {
+  if (e.target.closest('textarea')) return;
   let target = e.target; const typing = stage.querySelector('textarea'); if (typing) { typing.finish(); target = root.elementFromPoint(e.clientX, e.clientY); if (!stage.contains(target)) target = stage; } // the slide was redrawn, so look again at what is under the pointer
   if (cropping) { e.preventDefault(); endCrop(); return; }
   if (drawing) { e.preventDefault(); src.blur(); const [x, y] = spot(e); let z = null, m = null;
@@ -306,7 +324,7 @@ stage.addEventListener('pointerdown', e => {
     else if (act.t === 'order') { apply(Deck.reorder(src.value, cell, act.to.cell, act.after)); $('diff').textContent = 'Reordered the text. No position was written.'; }
     else put(act.g);
   });
-});
+}
 stage.addEventListener('dblclick', () => {
   const c = slides[at].cells[sel]; if (!c || cropping || Deck.isFig(c)) return; if (c.figs) { if (figOf(c)) startCrop(); return; } editBlock();
 });
@@ -324,37 +342,36 @@ function editBlock() { // type on the slide
   });
 }
 // Nothing is written until there are words, so changing your mind leaves the note alone
-$('addtext').onclick = () => { drawing = false; cropping = null; sel = -1; render(); say(''); const i = at; typeHere('New text', '', 28, { x: 64, y: 260, w: 1152, h: 200 }, v => { const S = Deck.parse(src.value); at = Math.min(i, S.length - 1); doSpan(Deck.addText(src.value, S[at], v), 'Added text. Drag it to place it.'); }).placeholder = 'Type here. Start a line with "- " for a list.'; };
+RUN.addtext = () => { drawing = false; cropping = null; sel = -1; render(); say(''); const i = at; typeHere('New text', '', 28, { x: 64, y: 260, w: 1152, h: 200 }, v => { const S = Deck.parse(src.value); at = Math.min(i, S.length - 1); doSpan(Deck.addText(src.value, S[at], v), 'Added text. Drag it to place it.'); }).placeholder = 'Type here. Start a line with "- " for a list.'; };
 stage.addEventListener('keydown', e => { const n = e.target.closest('.n'); if (n && e.key === 'Enter' && !cropping && n.dataset.i >= 0) { e.stopPropagation(); const c = slides[at].cells[+n.dataset.i]; many = mates(c).map(q => slides[at].cells.indexOf(q)); sel = +n.dataset.i; pic = many.length > 1 ? null : n.dataset.p || null; render(); H.focus?.(); } });
 // ---------- whole slides, from the strip ----------
 const turn = i => { say(''); at = clamp(i, 0, slides.length - 1); sel = -1; cropping = null; render(); reveal(slides[at].start); $('thumbs').children[at].focus({ preventScroll: true }); };
 function slideEdit(r, t) { if (!r) { say('This slide leaves a code block or a comment open, so moving it would swallow its neighbours. Close it in the text first.'); return false; } cropping = null; drawing = false; sel = -1; at = r.at; commit(r.src); reveal(slides[at].start); say(t); return true; }
 const moveTo = i => { if (i !== at && slides[i]) slideEdit(Deck.moveSlide(src.value, at, i), `Moved to slide ${i + 1}.`); };
-$('newslide').onclick = () => { if (!slideEdit(Deck.addSlide(src.value, at), 'Added a slide.')) return; many = []; sel = 0; render(); const t = editBlock(); t?.setSelectionRange(3, t.value.length); };
-$('dupslide').onclick = () => slideEdit(Deck.copySlide(src.value, at), 'Duplicated the slide.');
-$('delslide').onclick = () => slideEdit(Deck.removeSlide(src.value, at), `Deleted slide ${at + 1}. Undo brings it back.`);
+RUN.newslide = () => { if (!slideEdit(Deck.addSlide(src.value, at), 'Added a slide.')) return; many = []; sel = 0; render(); const t = editBlock(); t?.setSelectionRange(3, t.value.length); };
+RUN.dupslide = () => slideEdit(Deck.copySlide(src.value, at), 'Duplicated the slide.');
+RUN.delslide = () => slideEdit(Deck.removeSlide(src.value, at), `Deleted slide ${at + 1}. Undo brings it back.`);
 $('thumbs').addEventListener('pointerdown', e => {
-  let b = e.target.closest('button'), from; const strip = $('thumbs'); if (!b || e.button) return; from = [...strip.children].indexOf(b); const x0 = e.clientX, typing = stage.querySelector('textarea');
+  let b = e.target.closest('button'), from; const strip = $('thumbs'); if (!b || e.button || MAC && e.ctrlKey) return; from = [...strip.children].indexOf(b); const x0 = e.clientX, y0 = e.clientY, typing = stage.querySelector('textarea');
   if (typing) { const n = slides.length, was = at; typing.finish(); if (from > was) from += slides.length - n; b = strip.children[from]; } // saving the words redraws the strip, so do it before the press, not in the middle of it
-   let to = null, line = null, timer = 0, x = x0;
-  const place = () => { const k = [...strip.children].filter(q => q !== line); let i = k.findIndex(q => { const r = q.getBoundingClientRect(); return x < r.left + r.width / 2; }); if (i < 0) i = k.length; to = i > from ? i - 1 : i; const q = k[Math.min(i, k.length - 1)]; line.style.left = (i < k.length ? q.offsetLeft - 8 : q.offsetLeft + q.offsetWidth + 4) + 'px'; };
-  const move = v => { x = v.clientX; if (!line) { if (Math.abs(x - x0) < 6) return; strip.setPointerCapture(e.pointerId); line = el('i', 'drop'); strip.append(line); b.classList.add('lifted'); timer = setInterval(() => { const r = strip.getBoundingClientRect(), d = x < r.left + 40 ? -14 : x > r.right - 40 ? 14 : 0; if (d) { strip.scrollLeft += d; place(); } }, 30); } place(); };
+   let to = null, line = null, timer = 0, x = x0, y = y0;
+  const place = () => { const k = [...strip.children].filter(q => q !== line); let i = k.findIndex(q => { const r = q.getBoundingClientRect(); return y < r.top - 5 || y < r.bottom + 5 && x < r.left + r.width / 2; }); if (i < 0) i = k.length; to = i > from ? i - 1 : i; const q = k[Math.min(i, k.length - 1)]; line.style.left = (i < k.length ? q.offsetLeft - 8 : q.offsetLeft + q.offsetWidth + 4) + 'px'; line.style.top = q.offsetTop + 'px'; };
+  const move = v => { x = v.clientX; y = v.clientY; if (!line) { if (Math.hypot(x - x0, y - y0) < 6) return; strip.setPointerCapture(e.pointerId); line = el('i', 'drop'); strip.append(line); b.classList.add('lifted'); timer = setInterval(() => { const r = strip.getBoundingClientRect(), d = x < r.left + 40 ? -14 : x > r.right - 40 ? 14 : 0; const u = y < r.top + 30 ? -10 : y > r.bottom - 30 ? 10 : 0; if (d || u) { strip.scrollLeft += d; strip.scrollTop += u; place(); } }, 30); } place(); };
   const end = v => { for (const [n, f] of [['pointermove', move], ['pointerup', end], ['pointercancel', end]]) strip.removeEventListener(n, f); clearInterval(timer); if (!line) { if (typing && v.type === 'pointerup') turn(from); return; } line.remove(); b.classList.remove('lifted'); if (v.type !== 'pointerup') return; if (at !== from) { at = from; sel = -1; render(); } moveTo(to); strip.children[at].focus({ preventScroll: true }); };
   strip.addEventListener('pointermove', move); strip.addEventListener('pointerup', end); strip.addEventListener('pointercancel', end);
 });
 function stripKey(K, mod, go) {
   const d = { arrowleft: -1, arrowup: -1, arrowright: 1, arrowdown: 1 }[K];
   if (d) { go(() => mod ? moveTo(at + d) : turn(at + d)); return true; }
-  if (K === 'backspace' || K === 'delete') { go(() => $('delslide').click()); return true; } if (mod && K === 'd') { go(() => $('dupslide').click()); return true; }
+  if (K === 'backspace' || K === 'delete') { go(() => press('delslide')); return true; } if (mod && K === 'd') { go(() => press('dupslide')); return true; }
   return false;
 }
-const press = id => { if (!$(id).hidden) $(id).click(); }; // a key does what its button does, and nothing when the button is not there
 function key(e) {
   if (e.composedPath()[0].closest?.('textarea,input')) return; const mod = e.metaKey || e.ctrlKey, K = e.key.toLowerCase(), go = f => { e.preventDefault(); f(); };
   if (cropping) { if (K === 'escape') go(() => endCrop(true)); else if (K === 'enter') go(() => endCrop()); return; }
   if (mod && K === 'z' && !e.shiftKey) return go(undoLast); if (mod && H.redo && (K === 'z' || K === 'y')) return go(() => step(H.redo, 'Redone.'));
   if ($('thumbs').contains(root.activeElement) && stripKey(K, mod, go)) return;
-  if (mod && K === 'm') return go(() => $('newslide').click());
+  if (mod && K === 'm') return go(() => press('newslide'));
   if (K === 'escape') return go(() => { drawing = false; if (inn) inn = null; else sel = -1; render(); });
   if (mod && K === 'g') return go(() => press(e.shiftKey ? 'ungroup' : 'group')); // also with nothing selected, or Obsidian opens its graph
   const M = chosen(); if (!M.length) return;
@@ -366,7 +383,7 @@ function key(e) {
   if (d && !mod && M.every(m => m.grid?.float)) go(() => { const keep = [...many], q = pic; commit(Deck.setPlaces(src.value, M.map(cell => { const r = rectOf(cell); return { cell, g: Deck.free(one1(r.x + d[0]), one1(r.y + d[1]), r.w, r.h) }; })).src); many = keep; sel = keep[0]; pic = q; render(); });
 }
 // The clipboard carries the Markdown of what was copied, so it can also be pasted into the text.
-function copied(e) { if (e.composedPath()[0].closest?.('textarea,input') || !chosen().length || String(getSelection())) return false; clip = null; copy(); if (!clip) return false; e.clipboardData.setData('text/plain', clip.text ?? Deck.dump(clip.src, clip.cells, 0, clip.tight)); e.preventDefault(); if (e.type === 'cut') $('del').click(); return true; }
+function copied(e) { if (e.composedPath()[0].closest?.('textarea,input') || !chosen().length || String(getSelection())) return false; clip = null; copy(); if (!clip) return false; e.clipboardData.setData('text/plain', clip.text ?? Deck.dump(clip.src, clip.cells, 0, clip.tight)); e.preventDefault(); if (e.type === 'cut') press('del'); return true; }
 function pasted(e) { if (e.composedPath()[0].closest?.('textarea,input')) return false; const f = [...e.clipboardData.files].filter(z => /^image\//.test(z.type)); if (f.length) { e.preventDefault(); addFiles(f); return true; } if (clip) { e.preventDefault(); paste(); return true; } return false; }
 if ($('open')) $('open').onchange = async e => { const f = e.target.files[0]; if (!f) return; let s = null; try { s = await sourceFromPptx(await f.arrayBuffer()); } catch {} if (s) { at = 0; sel = -1; commit(Deck.upgrade(s)); $('diff').textContent = 'Opened the Markdown stored inside ' + f.name + '.'; } else $('diff').textContent = f.name + ' has no Markdown inside, so there is nothing to open.'; e.target.value = ''; };
 async function addFiles(files) {
@@ -375,7 +392,7 @@ async function addFiles(files) {
 $('add').onchange = e => { addFiles([...e.target.files]); e.target.value = ''; H.focus?.(); };
 stage.addEventListener('dragover', e => e.preventDefault()); stage.addEventListener('drop', e => { e.preventDefault(); addFiles(H.dropped?.(e) || [...e.dataTransfer.files]); });
 const exportDeck = () => toPptx(slides, scenes, images, src.value);
-$('save').onclick = async () => { const b = $('save'); b.disabled = true; try { await H.ready?.(); say(await H.save(await exportDeck())); } catch (x) { say('Export did not finish: ' + (x.message || x)); } b.disabled = false; };
+RUN.save = async () => { const b = $('save'); b.disabled = true; try { await H.ready?.(); say(await H.save(await exportDeck())); } catch (x) { say('Export did not finish: ' + (x.message || x)); } b.disabled = false; };
 // A pressed button is often hidden by what it did. The keyboard goes back to the slide, unless it already moved on to a thumbnail or a text box.
 root.addEventListener('click', e => { const b = e.target.closest?.('button'), a = root.activeElement; if (b && !$('thumbs').contains(b) && !$('thumbs').contains(a) && a?.tagName !== 'TEXTAREA' && (e.detail || b.hidden || b.disabled)) H.focus?.(); });
 const sizes = new ResizeObserver(scale); sizes.observe(stage);
