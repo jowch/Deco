@@ -539,6 +539,10 @@ export const Deck = (() => {
     const last = slide.cells[slide.cells.length - 1], a = last ? last.end : slide.start, pre = last ? '\n\n' : '';
     return span(splice(src, a, a, pre + put + (/^\n?[^\n]/.test(src.slice(a)) ? '\n\n' : '')), a + pre.length, put);
   }
+  function addText(src, slide, put) { // a new block in the layout: after the last one the layout places, so before footers and things on top
+    const c = [...slide.cells].reverse().find(q => !q.grid && !q.footer); if (!c) return insert(src, slide, put); const post = src.slice(c.end);
+    return span(src.slice(0, c.end) + '\n\n' + put + (/^\r?\n?[^\r\n]/.test(post) ? '\n' + (/^\r?\n/.test(post) ? '' : '\n') : '') + post, c.end + 2, put);
+  }
   function addPictures(src, slide, figs) { // beside the pictures already in the layout, if there are any
     const c = [...slide.cells].reverse().find(q => q.figs && !q.grid); if (!c) return insert(src, slide, text({ figs: [figs] }, src));
     if (isFig(c)) return figs.reduce((r, f) => { const q = parse(r.src).flatMap(s => s.cells).find(z => z.start === c.start); return setFigure(r.src, q, Figure.add(q.figs[0][0].figure, f)); }, { src });
@@ -573,5 +577,5 @@ export const Deck = (() => {
     for (let i = 1; i < out.length; i++) if (/^\s*!\[/.test(out[i - 1]) && /[^|]\s\|\s*$/.test(out[i])) out[i] = out[i].replace(/\s*\|\s*$/, '');
     return out.join('\n').split(/\n---\n/).map(s => { const q = s.split(/\n{2,}/), i = q.findIndex(x => /^#{1,2} /.test(x.trim())), j = q.findIndex(x => /^(\{|!\[)/.test(x.trim()) && x.trim() !== '{dark}'); if (i > 0 && j >= 0 && j < i) { const [t] = q.splice(i, 1); q.splice(j, 0, t); } return q.join('\n\n'); }).join('\n---\n');
   }
-  return { slideText, addSlide, moveSlide, removeSlide, copySlide, isFig, setFigure, toFigure, nums, free, setPlaces, group, ungroup, explode, remove, insert, addPictures, imageTokens, twin, dump, swap, norm, upgrade, W, H, COLS, ROWS, FONT, MONO, cw, rh, MX, MY, parse, solve, place, join, reorder, setCrop, cropToTag, gridToTag, tagToGrid, parseTag, gridRect };
+  return { slideText, addSlide, moveSlide, removeSlide, copySlide, isFig, setFigure, toFigure, nums, free, setPlaces, group, ungroup, explode, remove, insert, addText, addPictures, imageTokens, twin, dump, swap, norm, upgrade, W, H, COLS, ROWS, FONT, MONO, cw, rh, MX, MY, parse, solve, place, join, reorder, setCrop, cropToTag, gridToTag, tagToGrid, parseTag, gridRect };
 })();

@@ -51,6 +51,7 @@ function paint(sc, live) {
 }
 function scale() { const s = stage.firstElementChild; if (s) s.style.transform = `scale(${stage.clientWidth / Deck.W})`; }
 function render() {
+  stage.querySelector('textarea')?.finish(); // words being typed go into the note first, or this would redraw from the text without them
   slides = Deck.parse(src.value); at = Math.min(at, slides.length - 1); const turned = at !== shown; if (turned) { shown = at; H.moved?.(); }
   // A slide keeps the arrangement it had, also when slides are added, moved or deleted around it
   const was = new Map(texts.map((t, i) => [t, scenes[i]?.layout])), now = slides.map(q => src.value.slice(q.start, q.end).trim()), same = now.length === texts.length; texts = now;
@@ -236,14 +237,15 @@ function edge(mx, my, z, text) {
 }
 stage.addEventListener('pointerdown', e => {
   if (e.target.closest('textarea') || e.button) return;
+  let target = e.target; const typing = stage.querySelector('textarea'); if (typing) { typing.finish(); target = root.elementFromPoint(e.clientX, e.clientY); if (!stage.contains(target)) target = stage; } // the slide was redrawn, so look again at what is under the pointer
   if (cropping) { e.preventDefault(); endCrop(); return; }
   if (drawing) { e.preventDefault(); src.blur(); const [x, y] = spot(e); let z = null, m = null;
     track(e, v => { const [a, b] = spot(v); z = { x: Math.min(a, x), y: Math.min(b, y), w: Math.abs(a - x), h: Math.abs(b - y) }; m = newMarks(m); m.append(overlay('draft', z)); },
       v => { drawing = false; if (v.type !== 'pointerup') { render(); return; } if (!z || z.w < 8 && z.h < 8) z = { x, y, w: 192, h: 108 }; if (boxOnPanel(x, y, z)) return; doSpan(Deck.insert(src.value, slides[at], '{box ' + Deck.gridToTag(Deck.free(Math.round(z.x / 12.8), Math.round(z.y / 7.2), Math.max(1, Math.round(z.w / 12.8)), Math.max(1, Math.round(z.h / 7.2)))) + '}')); say('Drew a white box. Group it with a picture to keep them together.'); }); return; }
-  if (inn && e.target.dataset.f && e.target.classList.contains('h')) { e.preventDefault(); figureDown(e, sel, +e.target.dataset.f, true); return; }
-  const hit = e.target.closest('.n'); if (!hit) { sel = -1; render(); return; }
+  if (inn && target.dataset.f && target.classList.contains('h')) { e.preventDefault(); figureDown(e, sel, +target.dataset.f, true); return; }
+  const hit = target.closest('.n'); if (!hit) { sel = -1; render(); return; }
   if (hit.dataset.f && !(e.shiftKey && sel >= 0 && !inn)) { e.preventDefault(); src.blur(); root.activeElement?.closest?.('#stage')?.blur?.(); H.focus?.(); figureDown(e, +hit.dataset.i, +hit.dataset.f, false); return; }
-  const size = e.target.classList.contains('h'), i = +hit.dataset.i, p = hit.dataset.p || null; e.preventDefault(); src.blur(); root.activeElement?.closest?.('#stage')?.blur?.(); H.focus?.();
+  const size = target.classList.contains('h'), i = +hit.dataset.i, p = hit.dataset.p || null; e.preventDefault(); src.blur(); root.activeElement?.closest?.('#stage')?.blur?.(); H.focus?.();
   if (i < 0) { const r = scenes[at].nodes.find(z => z.refs)?.refs.find(z => !z.missing); sel = -1; render(); if (r) { reveal(r.start); say('References come from the footnotes in the text. They are shown on every slide that cites them.'); } return; }
   let cell = slides[at].cells[i]; const all = slides[at].cells, was = many.includes(i), wasPic = was && pic === p, placedRow = cell.grid?.float && cell.figs?.flat().length > 1;
   inn = null;
@@ -303,12 +305,21 @@ stage.addEventListener('pointerdown', e => {
 stage.addEventListener('dblclick', () => {
   const c = slides[at].cells[sel]; if (!c || cropping || Deck.isFig(c)) return; if (c.figs) { if (figOf(c)) startCrop(); return; } editBlock();
 });
-function editBlock() { // type on the slide
-  const c = slides[at].cells[sel], n = scenes[at].nodes.find(z => z.cell === c), t = el('textarea'), body = src.value.slice(c.body, Math.max(c.body, c.end)), empty = c.body > c.end;
-  t.value = body; t.setAttribute('aria-label', 'Edit block'); t.style.fontSize = clamp(n.paras?.[0]?.size || 0, 15 * Deck.W / stage.clientWidth, 48) + 'px'; Object.assign(t.style, { left: Math.min(n.x, 800) - 10 + 'px', top: Math.min(n.y, 480) - 10 + 'px', width: Math.max(n.w, 420) + 'px', height: Math.max(200, Math.min(n.h, 400)) + 'px' });
-  let done = false; const end = ok => { if (done) return; done = true; if (ok && t.value !== body && t.value.trim()) commit(empty ? src.value.slice(0, c.end) + '\n' + t.value.trimEnd() + src.value.slice(c.end) : src.value.slice(0, c.body) + t.value.trimEnd() + src.value.slice(c.end), null, c.start); else render(); };
-  t.onblur = () => end(true); t.onkeydown = e => { e.stopPropagation(); if (e.key === 'Escape' || e.key === 'Enter' && !e.shiftKey && /^#{1,6} [^\n]*$/.test(t.value)) { e.preventDefault(); end(true); H.focus?.(); } }; stage.firstElementChild.append(t); t.focus(); return t;
+// A box to type in, over the slide. `done` gets the text once, when it is left with Escape, a click elsewhere, or Enter in a heading.
+function typeHere(name, value, size, box, done) {
+  const t = el('textarea'); t.value = value; t.setAttribute('aria-label', name); t.style.fontSize = clamp(size, 15 * Deck.W / stage.clientWidth, 48) + 'px'; Object.assign(t.style, { left: box.x + 'px', top: box.y + 'px', width: box.w + 'px', height: box.h + 'px' });
+  let left = false; const end = () => { if (left) return; left = true; if (t.value !== value && t.value.trim()) done(t.value.trimEnd()); else render(); };
+  t.finish = t.onblur = end; t.onkeydown = e => { e.stopPropagation(); if (e.key === 'Escape' || e.key === 'Enter' && !e.shiftKey && /^#{1,6} [^\n]*$/.test(t.value)) { e.preventDefault(); end(); H.focus?.(); } }; stage.firstElementChild.append(t); t.focus(); return t;
 }
+function editBlock() { // type on the slide
+  const c = slides[at].cells[sel], n = scenes[at].nodes.find(z => z.cell === c), body = src.value.slice(c.body, Math.max(c.body, c.end)), empty = c.body > c.end, was = src.value;
+  return typeHere('Edit block', body, n.paras?.[0]?.size || 0, { x: Math.min(n.x, 800) - 10, y: Math.min(n.y, 480) - 10, w: Math.max(n.w, 420), h: Math.max(200, Math.min(n.h, 400)) }, v => {
+    let a = empty ? c.end : c.body; const now = src.value; if (now !== was) { a = body ? now.indexOf(body) : -1; if (a < 0 || now.indexOf(body, a + 1) >= 0) { render(); say('The note changed while you were typing, so these words were not saved: ' + v); return; } }
+    commit(now.slice(0, a) + (empty ? '\n' : '') + v + now.slice(a + body.length), null, a);
+  });
+}
+// Nothing is written until there are words, so changing your mind leaves the note alone
+$('addtext').onclick = () => { drawing = false; cropping = null; sel = -1; render(); say(''); const i = at; typeHere('New text', '', 28, { x: 64, y: 260, w: 1152, h: 200 }, v => { const S = Deck.parse(src.value); at = Math.min(i, S.length - 1); doSpan(Deck.addText(src.value, S[at], v), 'Added text. Drag it to place it.'); }).placeholder = 'Type here. Start a line with "- " for a list.'; };
 stage.addEventListener('keydown', e => { const n = e.target.closest('.n'); if (n && e.key === 'Enter' && !cropping && n.dataset.i >= 0) { e.stopPropagation(); const c = slides[at].cells[+n.dataset.i]; many = mates(c).map(q => slides[at].cells.indexOf(q)); sel = +n.dataset.i; pic = many.length > 1 ? null : n.dataset.p || null; render(); H.focus?.(); } });
 // ---------- whole slides, from the strip ----------
 const turn = i => { at = clamp(i, 0, slides.length - 1); sel = -1; cropping = null; render(); reveal(slides[at].start); $('thumbs').children[at].focus({ preventScroll: true }); };
@@ -318,8 +329,8 @@ $('newslide').onclick = () => { if (!slideEdit(Deck.addSlide(src.value, at), 'Ad
 $('dupslide').onclick = () => slideEdit(Deck.copySlide(src.value, at), 'Duplicated the slide.');
 $('delslide').onclick = () => slideEdit(Deck.removeSlide(src.value, at), `Deleted slide ${at + 1}. Undo brings it back.`);
 $('thumbs').addEventListener('pointerdown', e => {
-  let b = e.target.closest('button'), from; const strip = $('thumbs'); if (!b || e.button) return; from = [...strip.children].indexOf(b); const x0 = e.clientX, typing = root.activeElement?.tagName === 'TEXTAREA';
-  if (typing) { const n = slides.length, was = at; root.activeElement.blur(); if (from > was) from += slides.length - n; b = strip.children[from]; } // saving the words redraws the strip, so do it before the press, not in the middle of it
+  let b = e.target.closest('button'), from; const strip = $('thumbs'); if (!b || e.button) return; from = [...strip.children].indexOf(b); const x0 = e.clientX, typing = stage.querySelector('textarea');
+  if (typing) { const n = slides.length, was = at; typing.finish(); if (from > was) from += slides.length - n; b = strip.children[from]; } // saving the words redraws the strip, so do it before the press, not in the middle of it
    let to = null, line = null, timer = 0, x = x0;
   const place = () => { const k = [...strip.children].filter(q => q !== line); let i = k.findIndex(q => { const r = q.getBoundingClientRect(); return x < r.left + r.width / 2; }); if (i < 0) i = k.length; to = i > from ? i - 1 : i; const q = k[Math.min(i, k.length - 1)]; line.style.left = (i < k.length ? q.offsetLeft - 8 : q.offsetLeft + q.offsetWidth + 4) + 'px'; };
   const move = v => { x = v.clientX; if (!line) { if (Math.abs(x - x0) < 6) return; strip.setPointerCapture(e.pointerId); line = el('i', 'drop'); strip.append(line); b.classList.add('lifted'); timer = setInterval(() => { const r = strip.getBoundingClientRect(), d = x < r.left + 40 ? -14 : x > r.right - 40 ? 14 : 0; if (d) { strip.scrollLeft += d; place(); } }, 30); } place(); };
