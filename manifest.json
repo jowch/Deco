@@ -1,7 +1,7 @@
 {
   "id": "deco",
   "name": "Deco",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "minAppVersion": "1.5.0",
   "description": "Edit a note as slides: arrange, crop and layer figures on the slide, and export to PowerPoint.",
   "author": "jowch",

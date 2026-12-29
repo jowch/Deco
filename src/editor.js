@@ -137,7 +137,7 @@ function writeFig(body, t, keep = [], deep = inn?.deep) {
   if (keep.length) inn = { sel: keep, deep }; else sel = -1; render(); if (t) say(t);
 }
 const single = () => inn?.sel.length === 1 ? pieceNode(inn.sel[0])?.item : null, roots = () => (inn?.sel || []).map(i => pieceNode(i)?.item).filter(q => q?.name);
-const innerHint = () => { const q = single(); return !q ? 'Group these panels to layer them freely.' : q.up ? 'A piece inside a panel. Drag it anywhere; later lines sit on top.' : (q.k === 'group' || q.kids.some(z => z.k !== 'label') ? 'A panel with pieces in it. Click again to reach one. ' : 'A panel. ') + 'Drag it onto another to swap, or to an edge for a new row or column.'; };
+const innerHint = () => { const q = single(); return !q ? 'Group these panels to layer them freely.' : q.up ? (q.k === 'box' ? 'A white box. It moves with its panel. ' : 'A piece inside a panel. ') + 'Drag it anywhere; later lines sit on top.' : (q.k === 'group' || q.kids.some(z => z.k !== 'label') ? 'A panel with pieces in it. Click again to reach one. ' : 'A panel. ') + 'Drag it onto another to swap, or to an edge for a new row or column.'; };
 const stackPiece = d => { const n = single(), L = Figure.layers(n), o = L[L.indexOf(n) + d]; writeFig(Figure.restack(figure(), n, d), d > 0 ? 'Brought forward.' : 'Sent back.', [d > 0 ? n.i + o.last - o.i + 1 : o.i]); };
 const INNER = {
   crop: [() => single()?.k === 'img' && !!images[single().src]],
@@ -163,7 +163,8 @@ function figureDown(e, ci, line, size) {
   const nodeAt = i => scenes[at].nodes.find(n => n.cell === slides[at].cells[ci] && n.item?.i === i), root = nodeAt(line).panel.i;
   const whole = !inn && sel === ci && many.length === 1, same = inn && sel === ci, again = same && inn.sel.length === 1 && inn.sel[0] === root, deep = same && inn.deep && pieceNode(inn.sel[0])?.panel.i === root;
   if (e.shiftKey && same) { inn.sel = inn.sel.includes(root) ? inn.sel.filter(i => i !== root) : [...inn.sel.filter(i => pieceNode(i)?.item.name), root]; inn.deep = false; if (!inn.sel.length) inn = null; render(); return; }
-  if (!size) { sel = ci; many = [ci]; pic = null; inn = { sel: [deep ? line : root], deep: !!deep }; render(); }
+  const box = nodeAt(line).item.k === 'box'; // a white box is picked at once, never the panel under it
+  if (!size) { sel = ci; many = [ci]; pic = null; inn = { sel: [deep || box ? line : root], deep: !!deep || box }; render(); }
   const n = pieceNode(inn.sel[0]), q = n.item, F = figure(), k = Deck.W / stage.clientWidth, host = q.up && pieceNode(q.up.i), x0 = e.clientX, y0 = e.clientY; let act = null, marks = null, moved = false;
   track(e, v => {
     const dx = (v.clientX - x0) * k, dy = (v.clientY - y0) * k; if (!moved && Math.hypot(dx, dy) < 6) return; moved = true; marks = newMarks(marks); const show = (z, t) => label(marks, z, t);
@@ -179,7 +180,7 @@ function figureDown(e, ci, line, size) {
     act = () => writeFig(Figure.move(F, q, to.item, side), col ? 'Moved to a new column.' : 'Moved to a new row.', q.name); show(col ? { x: to.x + (side === 'right' ? to.w : 0) - 4, y: to.y, w: 8, h: to.h } : { x: to.x, y: to.y + (side === 'bottom' ? to.h : 0) - 4, w: to.w, h: 8 }, col ? 'New column' : 'New row');
   }, v => {
     if (v.type !== 'pointerup') { render(); return; } const twice = !moved && !size && v.timeStamp - tap.t < 400 && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 12; tap = { t: moved ? 0 : v.timeStamp, x: e.clientX, y: e.clientY };
-    if (twice && nodeAt(line).item.k === 'img') { inn = { sel: [line], deep: true }; render(); startCrop(); } else if (act) act(); else if (moved) render(); else if (again && !deep) { inn = { sel: [line], deep: true }; render(); }
+    if (twice && nodeAt(line).item.k === 'img') { inn = { sel: [line], deep: true }; render(); startCrop(); } else if (act) act(); else if (moved) render(); else if (again && !deep && !box) { inn = { sel: [line], deep: true }; render(); }
   });
 }
 function put(g) { const c = slides[at].cells[sel], f = figOf(c), multi = c.figs && c.figs.flat().length > 1, raw = f?.raw; apply(Deck.place(src.value, c, g, multi && f ? fi() : null), true); if (multi && f && g) { sel = -1; pic = '0,0'; find(k => k.tag && k.figs?.length === 1 && k.figs[0].length === 1 && k.figs[0][0].raw === raw); } }
@@ -236,7 +237,7 @@ stage.addEventListener('pointerdown', e => {
   if (drawing) { e.preventDefault(); src.blur(); const [x, y] = spot(e); let z = null, m = null;
     track(e, v => { const [a, b] = spot(v); z = { x: Math.min(a, x), y: Math.min(b, y), w: Math.abs(a - x), h: Math.abs(b - y) }; m = newMarks(m); m.append(overlay('draft', z)); },
       v => { drawing = false; if (v.type !== 'pointerup') { render(); return; } if (!z || z.w < 8 && z.h < 8) z = { x, y, w: 192, h: 108 }; if (boxOnPanel(x, y, z)) return; doSpan(Deck.insert(src.value, slides[at], '{box ' + Deck.gridToTag(Deck.free(Math.round(z.x / 12.8), Math.round(z.y / 7.2), Math.max(1, Math.round(z.w / 12.8)), Math.max(1, Math.round(z.h / 7.2)))) + '}')); say('Drew a white box. Group it with a picture to keep them together.'); }); return; }
-  if (inn && e.target.dataset.f) { e.preventDefault(); figureDown(e, sel, +e.target.dataset.f, true); return; }
+  if (inn && e.target.dataset.f && e.target.classList.contains('h')) { e.preventDefault(); figureDown(e, sel, +e.target.dataset.f, true); return; }
   const hit = e.target.closest('.n'); if (!hit) { sel = -1; render(); return; }
   if (hit.dataset.f && !(e.shiftKey && sel >= 0 && !inn)) { e.preventDefault(); src.blur(); root.activeElement?.closest?.('#stage')?.blur?.(); H.focus?.(); figureDown(e, +hit.dataset.i, +hit.dataset.f, false); return; }
   const size = e.target.classList.contains('h'), i = +hit.dataset.i, p = hit.dataset.p || null; e.preventDefault(); src.blur(); root.activeElement?.closest?.('#stage')?.blur?.(); H.focus?.();
@@ -247,7 +248,7 @@ stage.addEventListener('pointerdown', e => {
   if (!size && !was) { many = mates(cell).map(c => all.indexOf(c)); sel = i; pic = many.length > 1 || placedRow ? null : p; render(); }
   else if (!size && many.length === 1 && !wasPic && !placedRow) { pic = p; render(); }
   cell = slides[at].cells[i]; // a render parses the text again
-  const nodes = scenes[at].nodes, k = Deck.W / stage.clientWidth, x0 = e.clientX, y0 = e.clientY, clickAgain = () => { if (was && !size) { if (many.length === 1 && Deck.isFig(cell)) { const f = root.elementsFromPoint(x0, y0).find(q => q.dataset?.f && stage.contains(q)); if (f) { inn = { sel: [scenes[at].nodes.find(n => n.cell === cell && n.item?.i === +f.dataset.f).panel.i], deep: false }; render(); } return; } if (many.length > 1 && cell.grp != null) { many = [i]; sel = i; pic = placedRow ? null : p; render(); } else if (many.length === 1 && placedRow) { pic = p; render(); } } };
+  const nodes = scenes[at].nodes, k = Deck.W / stage.clientWidth, x0 = e.clientX, y0 = e.clientY, clickAgain = () => { if (was && !size) { if (many.length === 1 && Deck.isFig(cell)) { const f = root.elementsFromPoint(x0, y0).find(q => q.dataset?.f && stage.contains(q)); if (f) { const n = scenes[at].nodes.find(q => q.cell === cell && q.item?.i === +f.dataset.f), box = n.item.k === 'box'; inn = { sel: [box ? n.item.i : n.panel.i], deep: box }; render(); } return; } if (many.length > 1 && cell.grp != null) { many = [i]; sel = i; pic = placedRow ? null : p; render(); } else if (many.length === 1 && placedRow) { pic = p; render(); } } };
   const wholeRow = placedRow && !(wasPic && pic), M = chosen();
   if (many.length > 1 || cell.grid?.float && !(placedRow && !wholeRow)) { // placed things move freely, together, and never rearrange the rest
     const R = M.map(rectOf), px = R.map(q => ({ x: q.x * 12.8, y: q.y * 7.2, w: q.w * 12.8, h: q.h * 7.2 })), U = { x: Math.min(...px.map(q => q.x)), y: Math.min(...px.map(q => q.y)) }; U.w = Math.max(...px.map(q => q.x + q.w)) - U.x; U.h = Math.max(...px.map(q => q.y + q.h)) - U.y;
