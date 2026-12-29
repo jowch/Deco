@@ -22,6 +22,7 @@ This is the target the checks in this folder measure against. The day-one list i
 - **undo**: Ctrl+Z takes back any one action exactly, and redo repeats it. That stays true after thirty actions at random.
 - **safe**: No edit is lost: with the note open or closed, on a slow disk, after a restart, or when another program changes the file.
 - **layout**: Without any tags, nothing overlaps, runs off the slide, is cut, or is too small to read. If text cannot fit, Deco says so.
+- **room**: The slide is as large as its pane allows. It and the slide strip stay put, whatever is selected and whichever buttons that brings up.
 - **export**: The .pptx holds the same things in the same places, looks the same, and meets the file format's rules.
 
 ## Later

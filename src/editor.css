@@ -22,17 +22,21 @@ button.go{background:var(--acc);border-color:var(--acc);color:light-dark(#fff,#1
 .t{top:0;left:50%;cursor:ns-resize}.b{top:100%;left:50%;cursor:ns-resize}.l{left:0;top:50%;cursor:ew-resize}.r{left:100%;top:50%;cursor:ew-resize}.tl{left:0;top:0;cursor:nwse-resize}.tr{left:100%;top:0;cursor:nesw-resize}.bl{left:0;top:100%;cursor:nesw-resize}.br{left:100%;top:100%;cursor:nwse-resize}
 [hidden]{display:none!important}
 #stage textarea{position:absolute;font:22px/1.4 ui-monospace,Menlo,monospace;border:3px solid #2f6fed;background:#fff;color:#15181e;padding:12px;z-index:5}
-.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:14px 0 10px}
-.bar{min-height:44px}#hint{color:var(--soft);font-size:15px;margin:0 0 6px;min-height:1.45em}
-#warn{color:var(--acc);font-weight:500;min-height:1.45em;margin:0}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0}
+#hint{color:var(--soft);margin:0}
+#warn{color:var(--acc);font-weight:500;margin:0}
 #thumbs{display:flex;gap:12px;overflow-x:auto;padding:4px 4px 12px}
 #thumbs button{position:relative;text-align:left;display:block;flex:none;width:168px;height:94.5px;min-height:0;padding:0;overflow:hidden;border-radius:3px}
 #thumbs button[aria-current=true]{outline:3px solid var(--acc);outline-offset:1px}
 #thumbs{position:relative}#thumbs button{touch-action:pan-x}#thumbs .lifted{opacity:.4}.drop{position:absolute;top:4px;width:4px;height:94.5px;border-radius:2px;background:var(--acc)}
 #thumbs .slide{transform:scale(.13125);pointer-events:none}
-#diff{font:14px/1.5 ui-monospace,Menlo,monospace;margin:0;color:var(--soft);min-height:1.5em;overflow-wrap:anywhere}#diff b{color:var(--acc)}
+#diff{font:14px/1.5 ui-monospace,Menlo,monospace;margin:0;color:var(--soft);overflow-wrap:anywhere}#diff b{color:var(--acc)}
 .file input{position:absolute;opacity:0;width:1px;height:1px}
-#stage{max-width:max(320px,calc((100vh - 360px)*16/9))}
 
 :host{--bg:var(--background-primary);--panel:var(--background-primary);--ink:var(--text-normal);--soft:var(--text-muted);--line:var(--background-modifier-border-hover);--acc:var(--text-accent);font:15px/1.45 var(--font-interface)}
-.wrap{padding:16px;color:var(--ink)}button,.file{font:500 14px var(--font-interface);min-height:36px;padding:0 12px}button.go{color:var(--text-on-accent);background:var(--interactive-accent);border-color:var(--interactive-accent)}.top{display:flex;gap:8px;justify-content:flex-end;margin-bottom:12px}#diff,#hint{font:14px/1.45 var(--font-interface)}
+.wrap{padding:16px;color:var(--ink)}button,.file{font:500 14px var(--font-interface);min-height:36px;padding:0 12px}button.go{color:var(--text-on-accent);background:var(--interactive-accent);border-color:var(--interactive-accent)}.top{display:flex;gap:8px;margin-bottom:12px}.top span{flex:1}#diff,#hint{font:14px/1.45 var(--font-interface)}
+/* The slide gets all the room its pane has, less --rest: everything around it, at its fullest. So nothing moves when buttons come and go. */
+:host{display:block;height:100%;container-type:size}.wrap{--rest:352px;--acts:36px}
+#stage{width:max(320px,min(100%,(100cqh - var(--rest))*16/9));margin:0 auto}#acts{min-height:var(--acts);align-content:flex-start;margin:10px 0 8px}#thumbs{margin-top:6px}
+@container (max-width:740px){.wrap{--rest:396px;--acts:80px}}
+#status{min-height:40px;margin-top:6px}#diff:not(:empty)~#hint{display:none}

@@ -45,7 +45,7 @@ class DeckView extends ItemView {
   note() { let hit = null; this.app.workspace.iterateAllLeaves(l => { const v = l.view; if (!hit && v instanceof MarkdownView && v.file === this.file && v.getMode() === 'source') hit = v; }); return hit; }
   async onOpen() {
     const box = this.contentEl; box.empty(); box.addClass('deco-view'); Object.assign(box.style, { padding: 0, overflow: 'auto', outline: 'none' }); box.tabIndex = -1;
-    const at = box.createDiv(), root = this.root = at.attachShadow({ mode: 'open' }); root.innerHTML = '<style>' + DECK_CSS + '</style><div class="wrap">' + DECK_HTML + '</div>';
+    const at = box.createDiv(); at.style.height = '100%'; const root = this.root = at.attachShadow({ mode: 'open' }); root.innerHTML = '<style>' + DECK_CSS + '</style><div class="wrap">' + DECK_HTML + '</div>';
     const plugin = this.plugin, view = this;
     this.deck = mountDeck({
       root, images: this.images, get: () => view.text, set: t => view.write(t), focus: () => box.focus({ preventScroll: true }), moved: () => view.app.workspace.requestSaveLayout(),
