@@ -94,7 +94,7 @@ stage.addEventListener('contextmenu', e => { // picks what is under the pointer,
 });
 $('thumbs').addEventListener('contextmenu', e => { const b = e.target.closest('button'); if (!b) return; e.preventDefault(); turn([...$('thumbs').children].indexOf(b)); showMenu(SLIDE, e); });
 const reveal = p => H.reveal?.(p);
-function commit(next, put, focusAt) { src.value = next; if (put != null) { $('diff').replaceChildren(put.trim() ? 'Wrote ' : 'Removed the tag', Object.assign(el('b'), { textContent: put.trim() })); } render(); if (focusAt != null) reveal(focusAt); }
+function commit(next, put, focusAt) { src.value = next; if (put != null) { $('diff').replaceChildren(put.trim() ? 'Wrote ' : 'Removed the tag', Object.assign(el('b'), { textContent: put.trim() })); } else say(''); render(); if (focusAt != null) reveal(focusAt); }
 const canBleed = c => !!c?.grid && !c.grid.float && c.figs?.flat().length === 1 && !Deck.isFig(c) && Deck.norm({ ...c.grid, bleed: true }).bleed && Deck.gridToTag(c.grid) !== 'full';
 const figOf = c => { if (!c?.figs || !pic) return null; const [r, k] = pic.split(',').map(Number); return c.figs[r]?.[k] || null; };
 const fi = () => { const [ri, ci] = (pic || '0,0').split(',').map(Number); return { ri, ci }; };
@@ -352,7 +352,7 @@ RUN.newslide = () => { if (!slideEdit(Deck.addSlide(src.value, at), 'Added a sli
 RUN.dupslide = () => slideEdit(Deck.copySlide(src.value, at), 'Duplicated the slide.');
 RUN.delslide = () => slideEdit(Deck.removeSlide(src.value, at), `Deleted slide ${at + 1}. Undo brings it back.`);
 $('thumbs').addEventListener('pointerdown', e => {
-  let b = e.target.closest('button'), from; const strip = $('thumbs'); if (!b || e.button) return; from = [...strip.children].indexOf(b); const x0 = e.clientX, y0 = e.clientY, typing = stage.querySelector('textarea');
+  let b = e.target.closest('button'), from; const strip = $('thumbs'); if (!b || e.button || MAC && e.ctrlKey) return; from = [...strip.children].indexOf(b); const x0 = e.clientX, y0 = e.clientY, typing = stage.querySelector('textarea');
   if (typing) { const n = slides.length, was = at; typing.finish(); if (from > was) from += slides.length - n; b = strip.children[from]; } // saving the words redraws the strip, so do it before the press, not in the middle of it
    let to = null, line = null, timer = 0, x = x0, y = y0;
   const place = () => { const k = [...strip.children].filter(q => q !== line); let i = k.findIndex(q => { const r = q.getBoundingClientRect(); return y < r.top - 5 || y < r.bottom + 5 && x < r.left + r.width / 2; }); if (i < 0) i = k.length; to = i > from ? i - 1 : i; const q = k[Math.min(i, k.length - 1)]; line.style.left = (i < k.length ? q.offsetLeft - 8 : q.offsetLeft + q.offsetWidth + 4) + 'px'; line.style.top = q.offsetTop + 'px'; };

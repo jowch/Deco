@@ -44,8 +44,9 @@ export class DeckDriver {
   disk() { return fs.readFileSync(path.join(this.app.vault, this.name), 'utf8'); }
   async slideNo() { return this.page.locator(V + '#thumbs button').evaluateAll(b => b.findIndex(x => x.getAttribute('aria-current') === 'true') + 1); }
   slides() { return this.page.locator(V + '#thumbs button').count(); }
-  warning() { return this.page.locator(V + '#warn').textContent(); }
-  message() { return this.page.locator(V + '#diff').textContent(); }
+  seen(s) { return this.page.locator(V + s).evaluate(e => { const r = e.getBoundingClientRect(); return r.width > 20 && r.height > 5 ? e.textContent : ''; }); } // only what is really on the screen
+  warning() { return this.seen('#warn'); }
+  message() { return this.seen('#diff'); }
   // Everything drawn on the slide, back to front, as a person would list it
   async things() {
     return this.j(() => {

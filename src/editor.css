@@ -26,15 +26,17 @@
 
 /* The view: toolbar, slide, one line of messages, slides. Sizes come from the pane, never from what is selected, so nothing moves. */
 :host{display:block;height:100%;container-type:size;--ink:var(--text-normal);--soft:var(--text-muted);--line:var(--background-modifier-border);--acc:var(--text-accent);font:13px/1.45 var(--font-interface)}
-.wrap{display:flex;flex-direction:column;height:100%;color:var(--ink)}
+.wrap{--rest:212px;display:flex;flex-direction:column;height:100%;color:var(--ink)}
 .tools{flex:none;display:flex;align-items:center;gap:2px;height:40px;padding:0 12px;border-bottom:1px solid var(--line);overflow:hidden}
 .tools i{flex:none;width:1px;height:18px;margin:0 6px;background:var(--line)}.tools>span{flex:1}
 .tools button{flex:none;display:inline-flex;align-items:center;gap:6px;height:28px;min-width:30px;justify-content:center;padding:0 6px;border:0;border-radius:var(--radius-s,4px);background:none;color:var(--ink);font:500 13px var(--font-interface);cursor:pointer}
 .tools button:hover:not(:disabled){background:var(--background-modifier-hover)}.tools button:disabled{opacity:.3;cursor:default}.tools button[aria-pressed=true]{background:var(--background-modifier-active-hover);color:var(--acc)}
 .tools svg{flex:none;width:18px;height:18px}
-#stage{flex:none;width:max(320px,min(100cqw - 28px,(100cqh - 212px)*16/9));margin:14px auto 0} /* 212px: everything above and below the slide when the slides are one row */
-#status{flex:none;height:20px;margin:6px 14px;font:13px/20px var(--font-interface);color:var(--soft)}#status p{margin:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}#diff b{color:var(--acc)}#warn{color:var(--text-error)}#status p:not(:empty)~p{display:none}
+#stage{flex:none;width:max(240px,min(100cqw - 28px,(100cqh - var(--rest))*16/9));margin:14px auto 0} /* --rest: everything above and below the slide when the slides are one row */
+#status{flex:none;display:flex;gap:14px;height:20px;margin:6px 14px;font:13px/20px var(--font-interface);color:var(--soft)}#status p{margin:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}#status p:empty,#diff:has(~#hint:not(:empty)){display:none}#diff b{color:var(--acc)}
+#warn{color:var(--text-error);flex:0 0 auto;max-width:100%}#status p:not(:empty)~#warn{max-width:65%} /* a warning stays beside whatever else is said */
 #thumbs{position:relative;flex:1;min-height:0;display:flex;align-content:flex-start;gap:10px;overflow:auto hidden;padding:4px 14px 12px}
 #thumbs button{border:1px solid var(--line);background:none;cursor:pointer}
 @container (max-aspect-ratio:1/1){#thumbs{flex-wrap:wrap;overflow:hidden auto}} /* a tall pane has room for all of them */
 @container (max-width:640px){.tools button>span{display:none}}
+@container (max-width:480px){.wrap{--rest:244px}.tools{flex-wrap:wrap;height:72px;align-content:center}}

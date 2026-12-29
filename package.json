@@ -1,7 +1,7 @@
 {
   "name": "deco",
   "version": "0.1.0",
-  "build": 9,
+  "build": 10,
   "private": true,
   "type": "module",
   "license": "MIT",
