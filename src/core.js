@@ -159,7 +159,7 @@ export const Deck = (() => {
   }
   const fileName = u => { u = u.trim().replace(/\s+("[^"]*"|'[^']*')$/, '').replace(/^<(.*)>$/, '$1'); try { return decodeURIComponent(u); } catch { return u; } }; // as the figure block writes it
   function imageTokens(t) { // a line made only of pictures, each with an optional tag
-    const re = /\s*(?:!\[([^\]]*)\]\(([^)]+)\)|!\[\[([^\]|]+)(?:\|[^\]]*)?\]\])(?:\s*\{([^{}]+)\})?/y, out = []; let i = 0, m;
+    const re = /\s*(?:!\[([^\]]*)\]\((<[^>]+>[^)]*|(?:[^()]|\([^()]*\))+|[^)]+)\)|!\[\[([^\]|]+)(?:\|[^\]]*)?\]\])(?:\s*\{([^{}]+)\})?/y, out = []; let i = 0, m;
     while ((re.lastIndex = i, m = re.exec(t))) { const tag = m[4] ? parseTag(m[4]) : null; if (m[4] && !tag?.crop) return null; out.push({ alt: m[1] ?? m[3], src: m[2] ? fileName(m[2]) : m[3], raw: m[0].trim().replace(/\s*\{[^{}]+\}$/, ''), crop: tag?.crop || null }); i = re.lastIndex; }
     return out.length && !t.slice(i).trim() ? out : null;
   }
@@ -245,7 +245,7 @@ export const Deck = (() => {
     for (let i = 0; i < 6; i++) { // caption heights depend on the width, so settle in a few passes
       c = cap(w); rc = rowCaps(w); const room = B.h - GAP * (rows.length - 1) - (c ? c.h + 12 : 0) - rc.reduce((a, q) => a + q.h, 0);
       const slope = A.reduce((a, x) => a + 1 / x, 0), off = rows.reduce((a, r, j) => a + GAP * (r.length - 1) / A[j], 0);
-      w = Math.min(B.w, Math.max(80, (room + off) / slope));
+      w = Math.min(B.w, Math.max(Math.min(80, (40 + off) / slope), (room + off) / slope)); // never tiny, but a very tall picture may be narrow
     }
     c = cap(w); rc = rowCaps(w);
     const atL = B.x <= MX + 2, atR = B.x + B.w >= W - MX - 2, x0 = B.x + (B.w - w) * (atL ? 0 : atR ? 1 : .5), out = [], caps = []; let y = B.y, area = 0;
