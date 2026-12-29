@@ -13,7 +13,7 @@ npm run verify -- --list            all checks, in words
 
 The result is `verify/out/report.md`, with a screenshot for every failure. Exit code 0 means nothing got worse.
 
-It needs Linux, Node 22, `Xvfb`, LibreOffice, `pdftoppm`, the Liberation fonts and the .NET 8 SDK (Ubuntu: `apt-get install xvfb libreoffice-impress poppler-utils fonts-liberation dotnet-sdk-8.0`). Obsidian itself is downloaded once, at a pinned version.
+It needs Linux, Node 22, `Xvfb`, LibreOffice, `pdftoppm`, the Liberation fonts and the .NET 8 SDK (Ubuntu: `apt-get install xvfb libreoffice-impress poppler-utils fonts-liberation fonts-dejavu-core fonts-freefont-ttf fonts-inter fonts-wqy-zenhei fonts-noto-color-emoji dotnet-sdk-8.0`; without the last five fonts the export check on other scripts compares different letters). Obsidian itself is downloaded once, at a pinned version.
 
 ## Working on Deco with this
 

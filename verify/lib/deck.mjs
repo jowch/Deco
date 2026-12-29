@@ -69,7 +69,7 @@ export class DeckDriver {
     return this.j(async ([png, spots]) => { const i = new Image(); i.src = 'data:image/png;base64,' + png; await i.decode(); const c = document.createElement('canvas'); c.width = i.width; c.height = i.height; const g = c.getContext('2d'); g.drawImage(i, 0, 0); return spots.map(([x, y]) => [...g.getImageData(Math.min(i.width - 1, x / 100 * i.width), Math.min(i.height - 1, y / 100 * i.height), 1, 1).data].slice(0, 3)); }, [png, spots]);
   }
   async shot(file) { await this.page.screenshot({ path: file }); }
-  async slideShot(file) { await this.deselect(); await this.page.screenshot({ path: file, clip: await this.stage() }); }
+  async slideShot(file) { await this.deselect(); await this.j(() => app.workspace.getLeavesOfType('deco')[0].view.contentEl.blur()); await this.page.screenshot({ path: file, clip: await this.stage() }); await this.j(() => app.workspace.getLeavesOfType('deco')[0].view.contentEl.focus({ preventScroll: true })); }
   buttons() { return this.page.locator(V + '.bar button:not([hidden]):not([disabled])').allTextContents(); }
 
   // ---------- doing ----------
@@ -96,7 +96,7 @@ export class DeckDriver {
   async type(t) { await this.page.keyboard.type(t); await this.settle(); }
   async button(name) { const b = this.page.locator(V + '.wrap').getByRole('button', { name, exact: true }); if (!await b.count() || !await b.isVisible()) fail(`No "${name}" button. Showing: ${(await this.buttons()).join(', ')}`); await b.click(); await this.settle(); }
   async finishTyping() { if (await this.page.locator(V + '#stage textarea').count()) await this.press('Escape'); }
-  async deselect() { await this.press('Escape'); await this.press('Escape'); await this.j(() => { const v = app.workspace.getLeavesOfType('deco')[0].view; v.contentEl.blur(); }); await this.page.mouse.move(5, 5); }
+  async deselect() { await this.press('Escape'); await this.press('Escape'); await this.page.mouse.move(5, 5); }
   async undo() { await this.press('Control+z'); }
   async redo() { await this.press('Control+Shift+z'); }
   async cursorIn(words) { // click into the note at some words, then type there
