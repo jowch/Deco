@@ -1,5 +1,5 @@
 // The Obsidian side: where the text and the pictures live. The slide editor itself is editor.js.
-import { Plugin, ItemView, MarkdownView, MarkdownRenderChild, Notice, TFile, TFolder, normalizePath, requestUrl } from 'obsidian';
+import { Plugin, ItemView, MarkdownView, MarkdownRenderChild, Notice, TFile, TFolder, normalizePath, requestUrl, setIcon, displayTooltip, Menu, Platform } from 'obsidian';
 import { EditorView } from '@codemirror/view';
 import { isolateHistory } from '@codemirror/commands';
 import { Deck } from './core.js';
@@ -9,6 +9,8 @@ import DECK_HTML from './editor.html';
 
 const lf = t => t.replace(/\r\n/g, '\n');
 const VIEW = 'deco', IMG = /^(png|jpe?g|gif|webp|svg|bmp|avif)$/i, FENCE = /^```figure[ \t]*$/;
+
+const shortcut = k => Platform.isMacOS ? k.replace('Ctrl+', '⌘').replace('Shift+', '⇧').replace('Up', '↑').replace('Down', '↓') : k;
 
 // ---------- pictures from the vault, by the name written in the note ----------
 class Pictures {
@@ -48,6 +50,8 @@ class DeckView extends ItemView {
     const at = box.createDiv(); at.style.height = '100%'; const root = this.root = at.attachShadow({ mode: 'open' }); root.innerHTML = '<style>' + DECK_CSS + '</style><div class="wrap">' + DECK_HTML + '</div>';
     const plugin = this.plugin, view = this;
     this.deck = mountDeck({
+      icon: (e, name) => setIcon(e, name), tip: (e, t, keys) => e.addEventListener('mouseenter', () => displayTooltip(e, keys ? `${t} (${shortcut(keys)})` : t, { placement: 'bottom' })), // Obsidian's own tooltips do not look inside a shadow root
+      menu: (items, at) => { const m = view.menu = new Menu(); view.before = root.activeElement; m.onHide(() => setTimeout(() => { if (view.menu === m) view.menu = null; })); for (const q of items) if (q) m.addItem(i => i.setTitle(q.title).setIcon(q.icon).onClick(q.run)); else m.addSeparator(); if (at instanceof MouseEvent) m.showAtMouseEvent(at); else { const r = at.getBoundingClientRect(); m.showAtPosition({ x: r.left, y: r.bottom + 4 }); } },
       root, images: this.images, get: () => view.text, set: t => view.write(t), focus: () => box.focus({ preventScroll: true }), moved: () => view.app.workspace.requestSaveLayout(),
       canUndo: () => !!view.note() || view.past.length > 0,
       undo: () => { const n = view.note(); if (n) { n.editor.undo(); view.text = n.editor.getValue(); } else { const was = view.text; view.next.push(was); view.text = view.past.pop(); view.save(was); } },
@@ -59,7 +63,9 @@ class DeckView extends ItemView {
       save: async blob => { const f = await view.export(blob); return 'Exported ' + f.path + '.'; },
     });
     // Keys reach the slide first while it has the focus; anything it does not use goes on to Obsidian.
-    this.scope = new (this.app.scope.constructor)(this.app.scope); this.scope.register(null, null, e => { if (!box.contains(document.activeElement)) return; view.deck.key(e); if (e.defaultPrevented) return false; });
+    this.scope = new (this.app.scope.constructor)(this.app.scope); this.scope.register(null, null, e => { if (!box.contains(document.activeElement)) return; if (view.menu) return e.key === 'Escape' ? false : undefined; /* an open menu has the keys */ view.deck.key(e); if (e.defaultPrevented) return false; });
+    // Escape closes a menu, but Obsidian then also takes it as "go to the note". Come back, with the selection as it was.
+    this.registerDomEvent(window, 'keydown', e => { const m = this.menu; if (!m || e.key !== 'Escape') return; e.preventDefault(); e.stopPropagation(); setTimeout(() => { m.hide(); this.app.workspace.setActiveLeaf(this.leaf, { focus: false }); (this.before?.isConnected ? this.before : box).focus({ preventScroll: true }); }); }, true);
     this.registerDomEvent(box, 'copy', e => this.deck.copied(e)); this.registerDomEvent(box, 'cut', e => this.deck.copied(e)); this.registerDomEvent(box, 'paste', e => this.deck.pasted(e));
     this.registerEvent(this.app.workspace.on('editor-change', (ed, info) => { if (info.file === this.file) this.pull(ed.getValue()); }));
     this.registerEvent(this.app.vault.on('modify', async f => { if (f === this.file && !this.note()) this.reread(f); else if (f instanceof TFile && IMG.test(f.extension)) this.refresh(); }));
