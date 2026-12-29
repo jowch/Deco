@@ -1,0 +1,68 @@
+# Deco
+
+An Obsidian plugin that shows a Markdown note as slides. You write the text in the note, arrange the figures on the slide, and every drag is saved back as short, readable markup. Exports editable PowerPoint files.
+
+Early version (0.1.0), desktop only. The markup may still change, and the plugin rewrites notes, so try it in a test vault first.
+
+## Install by hand
+
+1. `npm install && npm run build`
+2. Copy `dist/main.js` and `dist/manifest.json` into `<your vault>/.obsidian/plugins/deco/`.
+3. In Obsidian, open Settings, Community plugins, and turn on **Deco**.
+4. Open a note and run the command **Deco: Open slides for this note**.
+
+`example/` is a sample deck you can copy into a vault.
+
+## Markup
+
+A `#` or `##` heading starts a slide (`---` also works, for slides without a heading). Pictures on one line form a row of equal height. Without any tags, the layout decides.
+
+| You write | It means |
+| --- | --- |
+| `{right 1/3}` | Put the next block there and make room for it. Also `left`, `top`, `bottom`, corners, and `bleed` |
+| `{full}` | The picture is the background |
+| `{62,52 24x36}` | On top of the slide at that spot: across, down, width, height, in percent |
+| `{crop top 20}`, `{crop 3,9 44x37}` | Trim the picture on the next line. Several pictures: split with <code>&#124;</code> |
+| `{box 10,20 8x6}` | A white box, on top |
+| `{footer}`, `{dark}` | Small print along the bottom, dark slide |
+
+A line of text under a row of pictures is its caption, one per picture when split with `|`. Markdown footnotes become references at the bottom of each slide that cites them. `%% comments %%` become speaker notes.
+
+Figures made of several pieces go in a `figure` block:
+
+````
+```figure
+a b
+c b
+
+[a] paper.png
+    crop 3,9 44x37
+    label Control
+[c] paper.png
+    crop 3,59 44x37
+    label Treated
+[b] group 4:3
+    field-b.png at 0,0 wide 100
+    box 4,5 24x11 Day 3
+```
+````
+
+The letters show where each panel goes. An indented line belongs to the line above it. Numbers are percent of whatever the piece sits on, and later lines are on top.
+
+## Code
+
+- `src/core.js`: parser, layout and write-back. No DOM or Obsidian dependency.
+- `src/figure.js`: the `figure` block.
+- `src/editor.js`: the slide editor. It gets its text and pictures from a host.
+- `src/main.js`: the Obsidian host (vault pictures, undo, renames, export file).
+- `src/pptx.js`: PowerPoint export, with fixes to PptxGenJS output.
+
+`npm test` runs the parser, layout and edit tests. The Obsidian side has only been tested by hand-run scripts, not by tests in this repository.
+
+## Known limits
+
+- PowerPoint changes do not come back to the note.
+- A white edge drawn behind an inset is a separate box and does not follow it.
+- Labels in a `figure` block are typed, not added on the slide.
+- Ungrouping loses the exact overlaps (undo restores them).
+- PowerPoint export has only been checked in LibreOffice.
