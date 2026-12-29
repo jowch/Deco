@@ -370,7 +370,7 @@ async function addFiles(files) {
 $('add').onchange = e => { addFiles([...e.target.files]); e.target.value = ''; H.focus?.(); };
 stage.addEventListener('dragover', e => e.preventDefault()); stage.addEventListener('drop', e => { e.preventDefault(); addFiles(H.dropped?.(e) || [...e.dataTransfer.files]); });
 const exportDeck = () => toPptx(slides, scenes, images, src.value);
-$('save').onclick = async () => { const b = $('save'); b.disabled = true; try { say(await H.save(await exportDeck())); } catch (x) { say('Export did not finish: ' + (x.message || x)); } b.disabled = false; };
+$('save').onclick = async () => { const b = $('save'); b.disabled = true; try { await H.ready?.(); say(await H.save(await exportDeck())); } catch (x) { say('Export did not finish: ' + (x.message || x)); } b.disabled = false; };
 // A pressed button is often hidden by what it did. The keyboard goes back to the slide, unless it already moved on to a thumbnail or a text box.
 root.addEventListener('click', e => { const b = e.target.closest?.('button'), a = root.activeElement; if (b && !$('thumbs').contains(b) && !$('thumbs').contains(a) && a?.tagName !== 'TEXTAREA' && (e.detail || b.hidden || b.disabled)) H.focus?.(); });
 const sizes = new ResizeObserver(scale); sizes.observe(stage);

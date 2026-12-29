@@ -52,6 +52,7 @@ export async function start(plugin) { // plugin: a folder with main.js and manif
     await app.page.evaluate(() => { app.setting.close(); window.focus(); app.workspace.leftSplit.collapse(); app.workspace.rightSplit.collapse(); });
     await app.page.waitForFunction(() => activeWindow === window, null, { timeout: 5000 });
     await app.page.waitForFunction(() => app.plugins.plugins.deco, null, { timeout: 10000 });
+    await app.page.waitForFunction(() => window.app.metadataCache.getFirstLinkpathDest('red.png', ''), null, { timeout: 10000 }); // pictures can be found by name
   };
   app.quit = async () => { await app.browser?.close().catch(() => {}); try { process.kill(-app.proc.pid, 'SIGTERM'); } catch {} for (let i = 0; i < 40 && app.proc.exitCode === null && app.proc.signalCode === null; i++) await sleep(100); try { process.kill(-app.proc.pid, 'SIGKILL'); } catch {} };
   app.kill = () => { try { process.kill(-app.proc.pid, 'SIGKILL'); } catch {} procs.forEach(p => p.kill()); fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5 }); }; open.add(app);

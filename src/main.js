@@ -55,6 +55,7 @@ class DeckView extends ItemView {
       reveal: p => { const n = view.note(); if (n) { const q = n.editor.offsetToPos(p); n.editor.scrollIntoView({ from: q, to: q }, true); } },
       addFile: f => view.addFile(f),
       dropped: e => { const d = view.app.dragManager?.draggable, L = d?.type === 'file' ? [d.file] : d?.type === 'files' ? d.files : null; return L ? L.filter(f => f instanceof TFile && IMG.test(f.extension)) : null; }, // from Obsidian's own file list
+      ready: () => view.refresh(), // a picture that was just added may still be loading
       save: async blob => { const f = await view.export(blob); return 'Exported ' + f.path + '.'; },
     });
     // Keys reach the slide first while it has the focus; anything it does not use goes on to Obsidian.
